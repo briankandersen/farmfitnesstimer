@@ -682,7 +682,7 @@
     </ul>
   </div>
 
-  <footer class="menu-version">v1.0.64</footer>
+  <footer class="menu-version">v1.0.65</footer>
 </div>
 
 <div id="donate-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:400; backdrop-filter:blur(6px);">
@@ -1290,7 +1290,6 @@ try {
 
 // Metronome state — handles drift correction when tab is backgrounded
 let countdownInterval = null;
-const COMPOUND_TRANSITION_SECONDS = 3;
 const pendingWorkoutSounds = new Set();
 let expectedNextTick = 0;
 let currentTickFunction = null;
@@ -1841,18 +1840,9 @@ function stepsForSegment(segment) {
 }
 
 function compoundSteps(segments, rounds) {
-  const playable = segments.map((segment, index) => ({ part: stepsForSegment(segment), number: index + 1 }))
-    .filter(({ part }) => part.count);
-  if (!playable.length) return joinSteps([]);
-  const parts = playable.flatMap(({ part, number }, index) => {
-    const segment = repeatSteps(part, 1, () => `Segment ${number}/${segments.length}`);
-    return index === 0 ? [segment] : [
-      workoutStep('break', `Transition to segment ${number}`, COMPOUND_TRANSITION_SECONDS, beepLong),
-      segment,
-    ];
-  });
-  const roundRest = workoutStep('break', 'Compound round transition', COMPOUND_TRANSITION_SECONDS, beepLong);
-  return repeatWithRest(joinSteps(parts), roundRest, rounds, round => rounds > 1 ? `Compound round ${round}/${rounds}` : '');
+  const parts = segments.map((segment, index) =>
+    repeatSteps(stepsForSegment(segment), 1, () => `Segment ${index + 1}/${segments.length}`));
+  return repeatSteps(joinSteps(parts), rounds, round => rounds > 1 ? `Compound round ${round}/${rounds}` : '');
 }
 
 function startWorkout(steps, direction = 'down') {
