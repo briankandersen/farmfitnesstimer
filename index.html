@@ -305,14 +305,18 @@
   }
 
   .timer-step-btn {
+    appearance: none; border: 0; background: transparent;
     width: fit-content; max-width: min(100%, 42rem); min-height: 44px;
-    padding: 8px 16px; border: 1px solid var(--accent); border-radius: 6px;
-    background: var(--surface); color: var(--text);
-    font: 600 clamp(14px, 2.4vw, 20px) / 1.15 'Oswald', sans-serif;
+    padding: 8px 16px; color: #a6a6a6;
+    font: 500 clamp(13px, 2vw, 16px) / 1.25 'Oswald', sans-serif;
     overflow-wrap: anywhere; cursor: pointer;
   }
-  .timer-step-btn:hover { background: var(--border); }
-  .timer-step-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  @media (hover: hover) {
+    .timer-step-btn:hover { text-decoration: underline; }
+  }
+  .timer-step-btn:focus-visible {
+    outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px;
+  }
   #t-prev { grid-row: 1; }
   #t-next { grid-row: 3; }
   .timer-step-btn, .timer-sub {
