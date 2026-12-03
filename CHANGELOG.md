@@ -4,6 +4,10 @@ All notable changes to the Farm Fitness Timer will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.65] - 2026-12-03
+### Changed
+* Advance directly between Compound segments and rounds. Explicit and configured rests still count as workout steps.
+
 ## [1.0.64] - 2026-12-03
 ### Changed
 * Center the workout buttons on one row and match their combined width with the volume controls below.
