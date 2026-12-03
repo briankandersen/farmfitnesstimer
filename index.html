@@ -1111,7 +1111,7 @@ if (isDK) {
 
 // Warn before closing/refreshing if a workout is in progress
 window.addEventListener('beforeunload', (e) => {
-  const isRunning = timerInterval !== null && document.getElementById('t-phase').textContent !== 'DONE!' && timerType !== 'clock';
+  const isRunning = workoutIsRunning();
   if (isRunning) {
     e.preventDefault();
     e.returnValue = '';
@@ -1133,12 +1133,16 @@ function askConfirmation(message, onConfirm, yesText, noText) {
 
 // ─── WAKE LOCK (keep screen on) ───
 let wakeLock = null;
+let wakeLockRequest = 0;
 
 // Request a screen wake lock to prevent the display from sleeping during workouts
 async function requestWakeLock() {
-  if ('wakeLock' in navigator) {
+  if ('wakeLock' in navigator && (!wakeLock || wakeLock.released)) {
+    const request = ++wakeLockRequest;
     try {
-      wakeLock = await navigator.wakeLock.request('screen');
+      const lock = await navigator.wakeLock.request('screen');
+      if (request === wakeLockRequest) wakeLock = lock;
+      else await lock.release();
     } catch (err) {
       console.log(`Wake Lock fejlede: ${err.name}, ${err.message}`);
     }
@@ -1146,11 +1150,10 @@ async function requestWakeLock() {
 }
 
 function releaseWakeLock() {
-  if (wakeLock !== null) {
-    wakeLock.release().then(() => {
-      wakeLock = null;
-    });
-  }
+  wakeLockRequest++;
+  const lock = wakeLock;
+  wakeLock = null;
+  if (lock && !lock.released) lock.release().catch(() => {});
 }
 
 // ─── AUDIO ───
@@ -1211,7 +1214,7 @@ function beepGo()      { beep(1400, 0.5, 1.0); }
 function beepHalfway() {
   // Distinct double-chirp: two quick ascending tones
   beep(600, 0.12, 0.7);
-  setTimeout(() => beep(900, 0.12, 0.7), 150);
+  scheduleWorkoutSound(() => beep(900, 0.12, 0.7), 150);
 }
 
 // ─── DOM REFERENCES ───
@@ -1246,13 +1249,42 @@ try {
 } catch(e) {}
 
 // Metronome state — handles drift correction when tab is backgrounded
+let countdownInterval = null;
+let compoundTransition = null;
+let compoundTransitionEndsAt = 0;
+const COMPOUND_TRANSITION_SECONDS = 3;
+const pendingWorkoutSounds = new Set();
 let expectedNextTick = 0;
 let currentTickFunction = null;
 let isCatchingUp = false;
 
 // Self-correcting metronome: polls at 200ms to catch drift from tab throttling
-function startMetronome(tickFn) {
+function clearWorkoutInterval() {
   clearInterval(timerInterval);
+  timerInterval = null;
+  currentTickFunction = null;
+}
+
+function workoutIsRunning() {
+  return currentTickFunction !== null || countdownInterval !== null || compoundTransition !== null;
+}
+
+function scheduleWorkoutSound(play, delay) {
+  if (isCatchingUp) return;
+  const id = setTimeout(() => {
+    pendingWorkoutSounds.delete(id);
+    play();
+  }, delay);
+  pendingWorkoutSounds.add(id);
+}
+
+function clearWorkoutSounds() {
+  pendingWorkoutSounds.forEach(id => clearTimeout(id));
+  pendingWorkoutSounds.clear();
+}
+
+function startMetronome(tickFn) {
+  clearWorkoutInterval();
   currentTickFunction = tickFn;
   expectedNextTick = performance.now() + 1000;
   timerInterval = setInterval(metronomeTick, 200); 
@@ -1281,9 +1313,8 @@ function metronomeTick() {
       
       if (eowRemainingSeconds > 0) eowRemainingSeconds--;
       
-      // Stop fast-forwarding at transition points that use setTimeout for display
-      const phaseText = document.getElementById('t-phase').textContent;
-      if (phaseText === 'DONE!' || phaseText === 'NEXT UP' || phaseText === 'NEXT ROUND') {
+      // A completed segment clears the tick function before moving on.
+      if (!currentTickFunction) {
         isCatchingUp = false;
         expectedNextTick = performance.now() + 1000; 
         return; 
@@ -1361,17 +1392,22 @@ document.getElementById('set-sec-step').addEventListener('input', saveSettings);
 document.getElementById('btn-settings-back').addEventListener('click', goToMenu);
 
 // ─── FIELD DEFINITIONS ───
+function readTimerNumber(value, fallback, min = 0) {
+  const number = Number.parseInt(value, 10);
+  return Number.isSafeInteger(number) ? Math.max(min, number) : fallback;
+}
+
 const FIELDS = {
   rounds: [
-    { key: 'work', label: 'Work (s)', def: 20 },
+    { key: 'work', label: 'Work (s)', def: 20, min: 1 },
     { key: 'rest', label: 'Rest (s)', def: 10 },
-    { key: 'rounds', label: 'Rounds', def: 8 },
-    { key: 'sets', label: 'Sets', def: 1 },
+    { key: 'rounds', label: 'Rounds', def: 8, min: 1 },
+    { key: 'sets', label: 'Sets', def: 1, min: 1 },
     { key: 'setrest', label: 'Set Rest (s)', def: 60 },
   ],
   emom: [
-    { key: 'interval', label: 'Interval (s)', def: 60 },
-    { key: 'rounds', label: 'Rounds', def: 10 },
+    { key: 'interval', label: 'Interval (s)', def: 60, min: 1 },
+    { key: 'rounds', label: 'Rounds', def: 10, min: 1 },
   ],
   amrap: [
     { key: 'duration', label: 'Minutes', def: 10 },
@@ -1383,9 +1419,15 @@ const FIELDS = {
 
 // ─── SEGMENT HELPERS ───
 // Calculate the total duration (in seconds) for any segment type
+function segmentTimerValues(type, values) {
+  return Object.fromEntries(FIELDS[type].map(field => [field.key, readTimerNumber(values[field.key], field.def, field.min)]));
+}
+
 function segmentDuration(seg) {
-  switch (seg.type) {
-    case 'rounds': { const wr = (seg.work + seg.rest) * seg.rounds - seg.rest; const sr = (seg.sets||1) > 1 ? (seg.setrest||60) * ((seg.sets||1)-1) : 0; return wr * (seg.sets||1) + sr; }
+  const type = seg.type;
+  if (Object.hasOwn(FIELDS, type)) seg = segmentTimerValues(type, seg);
+  switch (type) {
+    case 'rounds': { const wr = (seg.work + seg.rest) * seg.rounds - seg.rest; const sr = (seg.sets||1) > 1 ? (seg.setrest ?? 60) * ((seg.sets||1)-1) : 0; return wr * (seg.sets||1) + sr; }
     case 'emom': return seg.interval * seg.rounds;
     case 'amrap': return seg.duration * 60;
     case 'rest': return seg.duration;
@@ -1427,11 +1469,16 @@ function updateSetupTotal() {
 }
 
 // Calculate total workout duration across all segments/circuits
+function compoundTransitionDuration(rounds) {
+  return Math.max(0, compoundSegments.length * rounds - 1) * COMPOUND_TRANSITION_SECONDS;
+}
+
 function calculateTotalWorkoutTime() {
   if (timerType === 'compound') {
     let t = 0;
     compoundSegments.forEach(seg => t += segmentDuration(seg));
-    return t * (parseInt(document.getElementById('compound-total-rounds').value) || 1);
+    const rounds = parseInt(document.getElementById('compound-total-rounds').value) || 1;
+    return t * rounds + compoundTransitionDuration(rounds);
   } else if (timerType === 'circuit') {
     return circuitTotalDuration();
   } else {
@@ -1442,9 +1489,9 @@ function calculateTotalWorkoutTime() {
 }
 
 // Calculate elapsed seconds within a specific segment based on its current state
-function getElapsedInSegment(type, state, setup) {
+function getElapsedInSegment(type, state) {
   if (type === 'amrap') return state.elapsed || 0;
-  if (type === 'rest') return (setup.duration || 0) - state.remaining;
+  if (type === 'rest') return state.total - state.remaining;
   if (type === 'emom') return (state.currentRound - 1) * state.interval + (state.interval - state.remaining);
   
   if (type === 'rounds') {
@@ -1500,21 +1547,19 @@ function calculateExactRemainingTime() {
       elapsed += segmentDuration(compoundSegments[i]);
     }
     
-    const currSeg = compoundSegments[compoundIndex];
-    if (currSeg.type === 'circuit') {
-      elapsed += getElapsedInSegment('circuit', circuitState, currSeg);
+    const completedSegments = (compoundCurrentRound - 1) * compoundSegments.length + compoundIndex;
+    elapsed += completedSegments * COMPOUND_TRANSITION_SECONDS;
+    if (compoundTransition !== null) {
+      elapsed -= Math.max(0, Math.ceil((compoundTransitionEndsAt - performance.now()) / 1000));
     } else {
-      elapsed += getElapsedInSegment(currSeg.type, timerState, currSeg);
+      const currSeg = compoundSegments[compoundIndex];
+      const state = currSeg.type === 'circuit' ? circuitState : timerState;
+      elapsed += getElapsedInSegment(currSeg.type, state);
     }
   } else if (circuitRunning) {
-    elapsed = getElapsedInSegment('circuit', circuitState, {
-      exercises: circuitExercises,
-      totalRounds: parseInt(document.getElementById('circuit-total-rounds').value) || 1,
-      circRest: parseInt(document.getElementById('circuit-rest').value) || 0
-    });
+    elapsed = getElapsedInSegment('circuit', circuitState);
   } else {
-    const vals = getCurrentValues();
-    elapsed = getElapsedInSegment(timerType, timerState, vals);
+    elapsed = getElapsedInSegment(timerType, timerState);
   }
 
   return Math.max(0, total - Math.floor(elapsed));
@@ -1526,7 +1571,7 @@ const STORAGE_KEY = 'farmTimerPresets';
 function loadAllPresets() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; } }
 function saveAllPresets(p) { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); }
 function getPresetsForType(t) { return loadAllPresets()[t] || {}; }
-function savePreset(t, n, v) { const a = loadAllPresets(); if (!a[t]) a[t] = {}; a[t][n] = v; saveAllPresets(a); }
+function savePreset(t, n, v) { const a = loadAllPresets(); a[t] = { ...a[t], [n]: v }; saveAllPresets(a); }
 function deletePreset(t, n) { const a = loadAllPresets(); if (a[t]) { delete a[t][n]; saveAllPresets(a); } }
 
 function populatePresetDropdown(sel, type) {
@@ -1551,7 +1596,7 @@ function applyPreset(type, name) {
 
 function getCurrentValues() {
   const vals = {};
-  (FIELDS[timerType]||[]).forEach(f => { const el = document.getElementById(`f-${f.key}`); const p = el ? parseInt(el.value) : NaN; vals[f.key] = isNaN(p) ? f.def : p; });
+  (FIELDS[timerType]||[]).forEach(f => { const el = document.getElementById(`f-${f.key}`); vals[f.key] = readTimerNumber(el?.value, f.def, f.min); });
   vals._direction = countDirection; vals._halfway = halfwayBeep;
   return vals;
 }
@@ -1682,10 +1727,13 @@ function openSetup(type, params = {}) {
       <label>${f.label}</label>
       <div class="stepper-container">
         <button class="step-btn step-down" type="button" aria-label="Decrease">-</button>
-        <input type="number" id="f-${f.key}" value="${val}" min="0" step="${stepVal}">
+        <input type="number" id="f-${f.key}" min="${f.min ?? 0}">
         <button class="step-btn step-up" type="button" aria-label="Increase">+</button>
       </div>
     `;
+    const input = div.querySelector('input');
+    input.value = val;
+    input.step = stepVal;
     $setupFields.appendChild(div);
   });
 
@@ -1706,6 +1754,9 @@ function getSetupValues() { return getCurrentValues(); }
 // ─── COUNTDOWN OVERLAY ───
 // Show a visual countdown (3, 2, 1, GO) before starting the timer
 function startCountdown(callback) {
+  clearWorkoutSounds();
+  clearInterval(countdownInterval);
+  countdownInterval = null;
   ensureAudio();
   requestWakeLock();
   
@@ -1727,11 +1778,16 @@ function startCountdown(callback) {
   }
   
   $cdNum.textContent = count; beep321();
-  const cdI = setInterval(() => {
+  countdownInterval = setInterval(() => {
     count--;
     if (count > 0) { $cdNum.textContent = count; $cdNum.style.animation = 'none'; void $cdNum.offsetWidth; $cdNum.style.animation = 'countPulse 0.6s ease-out'; beep321(); }
     else if (count === 0) { $cdNum.textContent = 'GO'; $cdNum.style.animation = 'none'; void $cdNum.offsetWidth; $cdNum.style.animation = 'countPulse 0.6s ease-out'; beepGo(); }
-    else { clearInterval(cdI); hide($cdOverlay); callback(); }
+    else {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+      hide($cdOverlay);
+      callback();
+    }
   }, 1000);
 }
 
@@ -1762,12 +1818,12 @@ function startClock() {
 
 // ─── ROUNDS TIMER ───
 function startRounds() {
-  const v = compoundRunning ? compoundSegments[compoundIndex] : getSetupValues();
+  const v = compoundRunning ? segmentTimerValues('rounds', compoundSegments[compoundIndex]) : getSetupValues();
   hide($setup); hide($compoundSetup); hide($circuitSetup);
   $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
   document.getElementById('btn-pause').classList.remove('hidden');  
   document.querySelector('.volume-control').classList.remove('hidden');
-  timerState = { work: v.work, rest: v.rest, rounds: v.rounds, sets: v.sets||1, setrest: v.setrest||60,
+  timerState = { work: v.work, rest: v.rest, rounds: v.rounds, sets: v.sets||1, setrest: v.setrest ?? 60,
     currentSet: 1, currentRound: 1, phase: 'work', remaining: v.work, halfwayBeeped: false };
   isPaused = false; updateRoundsDisplay(); updateNavVisibility();
   startMetronome(tickRounds);
@@ -1776,7 +1832,7 @@ function startRounds() {
 
 function updateRoundsDisplay() {
   const s = timerState;
-  let dv; if (countDirection === 'up') { if (s.phase === 'work') dv = s.work - s.remaining; else if (s.phase === 'rest') dv = s.rest - s.remaining; else dv = (s.setrest||60) - s.remaining; } else dv = s.remaining;
+  let dv; if (countDirection === 'up') { if (s.phase === 'work') dv = s.work - s.remaining; else if (s.phase === 'rest') dv = s.rest - s.remaining; else dv = s.setrest - s.remaining; } else dv = s.remaining;
   $tDisplay.textContent = fmt(dv);
   if (s.phase === 'work') { $tPhase.textContent = 'WORK'; $tDisplay.style.color = 'var(--accent)'; $tDisplay.style.textShadow = '0 0 80px var(--accent-glow)'; $timer.style.background = 'linear-gradient(180deg, rgba(232,168,0,0.08) 0%, var(--bg) 60%)'; }
   else if (s.phase === 'rest') { $tPhase.textContent = 'REST'; $tDisplay.style.color = 'var(--rest)'; $tDisplay.style.textShadow = '0 0 80px var(--rest-glow)'; $timer.style.background = 'linear-gradient(180deg, rgba(240,237,232,0.05) 0%, var(--bg) 60%)'; }
@@ -1790,10 +1846,10 @@ function updateRoundsDisplay() {
 // Core tick: handles phase transitions (work → rest → next round → set rest → done)
 function tickRounds() {
   if (isPaused) return; const s = timerState;
-  if (s.remaining <= 3 && s.remaining > 0) beep321();
   if (halfwayBeep && s.phase === 'work') { const h = Math.floor(s.work/2); if (s.remaining === h && !s.halfwayBeeped) { beepHalfway(); s.halfwayBeeped = true; } }
   s.remaining--;
-  if (s.remaining < 0) {
+  if (s.remaining > 0 && s.remaining <= 3) beep321();
+  if (s.remaining <= 0) {
     if (s.phase === 'work') {
       if (s.currentRound >= s.rounds && s.currentSet >= s.sets) { finishSegment(); return; }
       if (s.currentRound >= s.rounds) {
@@ -1812,7 +1868,7 @@ function tickRounds() {
 
 // ─── EMOM TIMER ───
 function startEmom() {
-  const v = compoundRunning ? compoundSegments[compoundIndex] : getSetupValues();
+  const v = compoundRunning ? segmentTimerValues('emom', compoundSegments[compoundIndex]) : getSetupValues();
   hide($setup); hide($compoundSetup); hide($circuitSetup);
   $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
   document.getElementById('btn-pause').classList.remove('hidden');
@@ -1835,22 +1891,23 @@ function updateEmomDisplay() {
 
 function tickEmom() {
   if (isPaused) return; const s = timerState;
-  if (s.remaining <= 3 && s.remaining > 0) beep321();
   if (halfwayBeep) { const h = Math.floor(s.interval/2); if (s.remaining === h && !s.halfwayBeeped) { beepHalfway(); s.halfwayBeeped = true; } }
   s.remaining--;
-  if (s.remaining < 0) { if (s.currentRound >= s.rounds) { finishSegment(); return; } beepGo(); s.currentRound++; s.remaining = s.interval; s.halfwayBeeped = false; }
+  if (s.remaining > 0 && s.remaining <= 3) beep321();
+  if (s.remaining <= 0) { if (s.currentRound >= s.rounds) { finishSegment(); return; } beepGo(); s.currentRound++; s.remaining = s.interval; s.halfwayBeeped = false; }
   if (!isCatchingUp) updateEmomDisplay();
 }
 
 // ─── AMRAP / FOR TIME TIMER ───
 function startAmrap() {
-  const v = compoundRunning ? compoundSegments[compoundIndex] : getSetupValues();
+  const v = compoundRunning ? segmentTimerValues('amrap', compoundSegments[compoundIndex]) : getSetupValues();
   hide($setup); hide($compoundSetup); hide($circuitSetup);
   $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
   document.getElementById('btn-pause').classList.remove('hidden');
   document.querySelector('.volume-control').classList.remove('hidden');
   timerState = { total: v.duration * 60, remaining: v.duration * 60, elapsed: 0, halfwayBeeped: false };
   isPaused = false; updateAmrapDisplay(); updateNavVisibility();
+  if (timerState.remaining === 0) { finishSegment(); return; }
   startMetronome(tickAmrap);
   updateNavVisibility();
 }
@@ -1874,22 +1931,24 @@ function updateAmrapDisplay() {
 
 function tickAmrap() {
   if (isPaused) return; const s = timerState;
-  if (s.remaining <= 3 && s.remaining > 0) beep321();
   if (halfwayBeep) { const h = Math.floor(s.total/2); if (s.elapsed === h && !s.halfwayBeeped) { beepHalfway(); s.halfwayBeeped = true; } }
-  s.remaining--; s.elapsed++;
-  if (s.remaining < 0) { finishSegment(); return; }
+  s.remaining--;
+  s.elapsed++;
+  if (s.remaining > 0 && s.remaining <= 3) beep321();
+  if (s.remaining <= 0) { finishSegment(); return; }
   if (!isCatchingUp) updateAmrapDisplay();
 }
 
 // ─── REST SEGMENT (compound) ───
 function startRest() {
-  const v = compoundSegments[compoundIndex];
+  const v = segmentTimerValues('rest', compoundSegments[compoundIndex]);
   hide($compoundSetup); hide($circuitSetup);
   $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
   document.getElementById('btn-pause').classList.remove('hidden');
   document.querySelector('.volume-control').classList.remove('hidden');
   timerState = { total: v.duration, remaining: v.duration };
   isPaused = false; updateRestDisplay();
+  if (timerState.remaining === 0) { finishSegment(); return; }
   startMetronome(tickRest);
 }
 
@@ -1904,16 +1963,25 @@ function updateRestDisplay() {
 
 function tickRest() {
   if (isPaused) return; const s = timerState;
-  if (s.remaining <= 3 && s.remaining > 0) beep321();
   s.remaining--;
-  if (s.remaining < 0) { finishSegment(); return; }
+  if (s.remaining > 0 && s.remaining <= 3) beep321();
+  if (s.remaining <= 0) { finishSegment(); return; }
   if (!isCatchingUp) updateRestDisplay();
 }
 
 // ─── FINISH ───
 // Called when a segment completes — advances compound queue or finishes the workout
+function queueCompoundTransition() {
+  const delay = COMPOUND_TRANSITION_SECONDS * 1000;
+  compoundTransitionEndsAt = performance.now() + delay;
+  compoundTransition = setTimeout(() => {
+    compoundTransition = null;
+    startCompoundSegment(compoundIndex);
+  }, delay);
+}
+
 function finishSegment() {
-  clearInterval(timerInterval);
+  clearWorkoutInterval();
   if (compoundRunning) {
     compoundIndex++;
     if (compoundIndex >= compoundSegments.length) {
@@ -1927,7 +1995,7 @@ function finishSegment() {
         $tDisplay.style.fontSize = 'clamp(40px, 12vw, 120px)';
         $tDisplay.style.color = 'var(--accent)'; $tDisplay.style.textShadow = '0 0 40px var(--accent-glow)';
         $tSub.textContent = `Compound Round ${compoundCurrentRound} of ${compoundTotalRounds}`;
-        setTimeout(() => { $tDisplay.style.fontSize = ''; startCompoundSegment(0); }, 3000);
+        queueCompoundTransition();
       } else {
         compoundRunning = false; finishTimer();
       }
@@ -1940,7 +2008,7 @@ function finishSegment() {
       $tDisplay.style.color = 'var(--accent)'; $tDisplay.style.textShadow = '0 0 40px var(--accent-glow)';
       const roundInfo = compoundTotalRounds > 1 ? ` · Round ${compoundCurrentRound}/${compoundTotalRounds}` : '';
       $tSub.textContent = `[${compoundIndex+1}/${compoundSegments.length}]${roundInfo} ${segmentSummary(next)}`;
-      setTimeout(() => { $tDisplay.style.fontSize = ''; startCompoundSegment(compoundIndex); }, 3000);
+      queueCompoundTransition();
     }
   } else { finishTimer(); }
 }
@@ -1949,12 +2017,16 @@ function finishSegment() {
 function finishTimer() {
   releaseWakeLock();
   updateNavVisibility();
-  clearInterval(timerInterval);
+  clearWorkoutInterval();
+  silentAudio.pause();
+  isCatchingUp = false;
   beepLong(); 
-  setTimeout(() => beepLong(), 400); 
-  setTimeout(() => beepLong(), 800);
+  scheduleWorkoutSound(beepLong, 400);
+  scheduleWorkoutSound(beepLong, 800);
   
-  $tPhase.textContent = 'DONE!'; 
+  $tPhase.textContent = 'DONE!';
+  const completed = { rounds: timerState.work, emom: timerState.interval, amrap: timerState.elapsed };
+  $tDisplay.textContent = fmt(countDirection === 'up' ? (completed[timerType] ?? 0) : 0);
   $tDisplay.style.fontSize = '';
   $tDisplay.style.color = 'var(--accent)'; 
   $tDisplay.style.textShadow = '0 0 80px var(--accent-glow)';
@@ -2000,14 +2072,17 @@ function renderCompoundList() {
     totalSec += segmentDuration(seg);
     const typeLabel = seg.type === 'amrap' ? 'AMRAP/FT' : seg.type.toUpperCase();
     const div = document.createElement('div'); div.className = 'compound-segment'; div.dataset.idx = i;
-    div.innerHTML = `<span class="seg-num">${i+1}</span><span class="seg-type ${seg.type==='rest'?'rest-type':''}">${typeLabel}</span><span class="seg-details">${segmentSummary(seg)} · ${fmt(segmentDuration(seg))}</span><div class="seg-move"><button class="seg-move-btn" data-action="up" data-idx="${i}" aria-label="Move up">▲</button><button class="seg-move-btn" data-action="down" data-idx="${i}" aria-label="Move down">▼</button></div><button class="seg-del" data-idx="${i}" aria-label="Delete">✕</button>`;
+    div.innerHTML = `<span class="seg-num">${i+1}</span><span class="seg-type ${seg.type==='rest'?'rest-type':''}"></span><span class="seg-details"></span><div class="seg-move"><button class="seg-move-btn" data-action="up" data-idx="${i}" aria-label="Move up">▲</button><button class="seg-move-btn" data-action="down" data-idx="${i}" aria-label="Move down">▼</button></div><button class="seg-del" data-idx="${i}" aria-label="Delete">✕</button>`;
+    div.querySelector('.seg-type').textContent = typeLabel;
+    div.querySelector('.seg-details').textContent = `${segmentSummary(seg)} · ${fmt(segmentDuration(seg))}`;
     $compoundList.appendChild(div);
   });
-  $compoundTotal.innerHTML = `Total: <strong>${fmt(totalSec)}</strong> (${Math.round(totalSec/60)} min)`;
+  const perRound = totalSec + compoundTransitionDuration(1);
+  $compoundTotal.innerHTML = `Total: <strong>${fmt(perRound)}</strong> (${Math.round(perRound/60)} min)`;
   const cRounds = parseInt(document.getElementById('compound-total-rounds').value) || 1;
   if (cRounds > 1) {
-    const grandTotal = totalSec * cRounds;
-    $compoundTotal.innerHTML = `Per round: <strong>${fmt(totalSec)}</strong> · Total (×${cRounds}): <strong>${fmt(grandTotal)}</strong> (${Math.round(grandTotal/60)} min)`;
+    const grandTotal = totalSec * cRounds + compoundTransitionDuration(cRounds);
+    $compoundTotal.innerHTML = `Per round: <strong>${fmt(perRound)}</strong> · Total (×${cRounds}): <strong>${fmt(grandTotal)}</strong> (${Math.round(grandTotal/60)} min)`;
   }
   localStorage.setItem('farmLastUsed_compound', JSON.stringify({ segments: compoundSegments, totalRounds: cRounds }));
 }
@@ -2057,10 +2132,13 @@ function openAddSegmentDialog(type, existingValues, editIdx) {
       <label>${f.label}</label>
       <div class="stepper-container">
         <button class="step-btn step-down" type="button" aria-label="Decrease">-</button>
-        <input type="number" id="seg-f-${f.key}" value="${val}" min="0" step="${stepVal}">
+        <input type="number" id="seg-f-${f.key}" min="${f.min ?? 0}">
         <button class="step-btn step-up" type="button" aria-label="Increase">+</button>
       </div>
     `;
+    const input = div.querySelector('input');
+    input.value = val;
+    input.step = stepVal;
     $f.appendChild(div);
   });
 
@@ -2090,7 +2168,7 @@ document.getElementById('btn-add-rest').addEventListener('click', () => openAddS
 document.getElementById('btn-seg-cancel').addEventListener('click', () => hide($addSegDialog));
 document.getElementById('btn-seg-add').addEventListener('click', () => {
   const seg = { type: addSegType };
-  (FIELDS[addSegType]||[]).forEach(f => { const el = document.getElementById(`seg-f-${f.key}`); const p = el ? parseInt(el.value) : NaN; seg[f.key] = isNaN(p) ? f.def : p; });
+  (FIELDS[addSegType]||[]).forEach(f => { const el = document.getElementById(`seg-f-${f.key}`); seg[f.key] = readTimerNumber(el?.value, f.def, f.min); });
   if (editSegIndex >= 0) compoundSegments[editSegIndex] = seg;
   else compoundSegments.push(seg);
   hide($addSegDialog); renderCompoundList();
@@ -2144,7 +2222,9 @@ function renderCbExerciseList() {
   cbExercises.forEach((ex, i) => {
     const dur = (ex.duration + ex.rest) * ex.rounds;
     const div = document.createElement('div'); div.className = 'compound-segment'; div.dataset.idx = i;
-    div.innerHTML = `<span class="seg-num">${i+1}</span><span class="seg-type">${ex.name}</span><span class="seg-details">${exerciseSummary(ex)} · ${fmt(dur)}</span><div class="seg-move"><button class="seg-move-btn" aria-label="Move up" data-action="up" data-idx="${i}">▲</button><button class="seg-move-btn" aria-label="Move down" data-action="down" data-idx="${i}">▼</button></div><button class="seg-del" aria-label="Delete" data-idx="${i}">✕</button>`;
+    div.innerHTML = `<span class="seg-num">${i+1}</span><span class="seg-type"></span><span class="seg-details"></span><div class="seg-move"><button class="seg-move-btn" aria-label="Move up" data-action="up" data-idx="${i}">▲</button><button class="seg-move-btn" aria-label="Move down" data-action="down" data-idx="${i}">▼</button></div><button class="seg-del" aria-label="Delete" data-idx="${i}">✕</button>`;
+    div.querySelector('.seg-type').textContent = ex.name;
+    div.querySelector('.seg-details').textContent = `${exerciseSummary(ex)} · ${fmt(dur)}`;
     $cbExList.appendChild(div);
   });
   $cbTotal.innerHTML = `Total: <strong>${fmt(cbCircuitDuration())}</strong>`;
@@ -2199,6 +2279,8 @@ document.getElementById('btn-cb-save').addEventListener('click', () => {
 });
 
 function startCompoundSegment(idx) {
+  $tDisplay.style.fontSize = '';
+  circuitRunning = false;
   const seg = compoundSegments[idx];
   if (seg.type === 'circuit') {
     startCircuitFromCompound(seg);
@@ -2298,7 +2380,9 @@ function renderCircuitList() {
   circuitExercises.forEach((ex, i) => {
     const dur = (ex.duration + ex.rest) * ex.rounds;
     const div = document.createElement('div'); div.className = 'compound-segment'; div.dataset.idx = i;
-    div.innerHTML = `<span class="seg-num">${i+1}</span><span class="seg-type">${ex.name}</span><span class="seg-details">${exerciseSummary(ex)} · ${fmt(dur)}</span><div class="seg-move"><button class="seg-move-btn" aria-label="Move up" data-action="up" data-idx="${i}">▲</button><button class="seg-move-btn" aria-label="Move down" data-action="down" data-idx="${i}">▼</button></div><button class="seg-del" aria-label="Delete" data-idx="${i}">✕</button>`;
+    div.innerHTML = `<span class="seg-num">${i+1}</span><span class="seg-type"></span><span class="seg-details"></span><div class="seg-move"><button class="seg-move-btn" aria-label="Move up" data-action="up" data-idx="${i}">▲</button><button class="seg-move-btn" aria-label="Move down" data-action="down" data-idx="${i}">▼</button></div><button class="seg-del" aria-label="Delete" data-idx="${i}">✕</button>`;
+    div.querySelector('.seg-type').textContent = ex.name;
+    div.querySelector('.seg-details').textContent = `${exerciseSummary(ex)} · ${fmt(dur)}`;
     $circuitList.appendChild(div);
   });
   $circuitTotal.innerHTML = `Total: <strong>${fmt(circuitTotalDuration())}</strong> (${Math.round(circuitTotalDuration()/60)} min)`;
@@ -2500,10 +2584,10 @@ function updateCircuitDisplay() {
 function tickCircuit() {
   if (isPaused) return;
   const cs = circuitState;
-  if (cs.remaining <= 3 && cs.remaining > 0) beep321();
   cs.remaining--;
+  if (cs.remaining > 0 && cs.remaining <= 3) beep321();
 
-  if (cs.remaining < 0) {
+  if (cs.remaining <= 0) {
     const ex = cs.exercises[cs.exIdx];
 
     if (cs.phase === 'work') {
@@ -2609,14 +2693,14 @@ document.getElementById('btn-start').addEventListener('click', () => {
   startTimer();
 });
 
-document.getElementById('btn-pause').addEventListener('click', () => { isPaused = !isPaused; document.getElementById('btn-pause').textContent = isPaused ? 'Resume' : 'Pause'; });
+document.getElementById('btn-pause').addEventListener('click', () => { if (!currentTickFunction) return; isPaused = !isPaused; document.getElementById('btn-pause').textContent = isPaused ? 'Resume' : 'Pause'; });
 document.getElementById('btn-prev-round').addEventListener('click', () => changeRound(-1));
 document.getElementById('btn-next-round').addEventListener('click', () => changeRound(1));
 document.getElementById('btn-prev-ex').addEventListener('click', () => changeExercise(-1));
 document.getElementById('btn-next-ex').addEventListener('click', () => changeExercise(1));
 
 document.getElementById('btn-reset').addEventListener('click', () => {
-  const isRunning = timerInterval !== null && document.getElementById('t-phase').textContent !== 'DONE!' && timerType !== 'clock';
+  const isRunning = workoutIsRunning();
   
   if (isRunning) {
     const msg = isDK ? "Vil du stoppe træningen og gå tilbage?" : "Stop the workout and go back?";
@@ -2641,7 +2725,7 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && $timer.style.display === 'flex') {
     e.preventDefault(); ensureAudio();
-    if (timerType !== 'clock') { isPaused = !isPaused; document.getElementById('btn-pause').textContent = isPaused ? 'Resume' : 'Pause'; }
+    if (currentTickFunction) { isPaused = !isPaused; document.getElementById('btn-pause').textContent = isPaused ? 'Resume' : 'Pause'; }
   }
 
   if (e.key === 'Escape') {
@@ -2649,7 +2733,7 @@ document.addEventListener('keydown', (e) => {
       return;
     }
 
-    if (window.getComputedStyle($timer).display !== 'none') {
+    if (countdownInterval !== null || window.getComputedStyle($timer).display !== 'none') {
       document.getElementById('btn-reset').click();
     } else if (window.getComputedStyle($setup).display !== 'none') {
       document.getElementById('btn-back').click(); // Tilbage fra normal setup
@@ -2708,7 +2792,7 @@ window.addEventListener('popstate', (e) => {
     return;
   }
 
-  const isRunning = timerInterval !== null && document.getElementById('t-phase').textContent !== 'DONE!' && timerType !== 'clock';
+  const isRunning = workoutIsRunning();
 
   if (isRunning) {
     history.pushState(e.state, ''); 
@@ -2728,7 +2812,7 @@ window.addEventListener('popstate', (e) => {
 
 // Skip forward/backward by one round within the current segment
 function changeRound(delta) {
-  if (!timerInterval || $tPhase.textContent === 'DONE!') return;
+  if (!currentTickFunction) return;
   ensureAudio();
 
   if ((timerType === 'amrap' || timerType === 'rest') && delta > 0) {
@@ -2807,7 +2891,7 @@ function changeRound(delta) {
 
 // Skip forward/backward by one exercise (circuit) or segment (compound)
 function changeExercise(delta) {
-  if (!timerInterval || $tPhase.textContent === 'DONE!') return;
+  if (!currentTickFunction) return;
   ensureAudio();
 
   if (circuitRunning) {
@@ -2858,9 +2942,13 @@ function updateNavVisibility() {
 // Clean shutdown: release wake lock, clear intervals, reset all running flags
 function stopEverything() {
   releaseWakeLock();
-  clearInterval(timerInterval);
-  timerInterval = null;
-  currentTickFunction = null;
+  clearWorkoutInterval();
+  clearInterval(countdownInterval);
+  clearTimeout(compoundTransition);
+  countdownInterval = null;
+  compoundTransition = null;
+  clearWorkoutSounds();
+  $tDisplay.style.fontSize = '';
   compoundRunning = false;
   circuitRunning = false;
   isPaused = false;
@@ -2887,7 +2975,7 @@ function handleNavigation(state) {
 
 // Re-acquire wake lock when returning from a backgrounded tab
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && timerInterval !== null && !isPaused) {
+  if (document.visibilityState === 'visible' && workoutIsRunning() && !isPaused) {
     requestWakeLock();
   }
 });
@@ -2959,13 +3047,27 @@ document.getElementById('btn-copy-url').addEventListener('click', () => {
 });
 
 // Circuit URL
+function parseCircuitExercises(value) {
+  return value.split(',').map(exercise => {
+    const [rawName, duration, rest, rounds] = exercise.split(':');
+    let name = rawName || 'Exercise';
+    try { name = decodeURIComponent(name); } catch {}
+    return {
+      name,
+      duration: readTimerNumber(duration, 45, 1),
+      rest: readTimerNumber(rest, 15),
+      rounds: readTimerNumber(rounds, 1, 1),
+    };
+  });
+}
+
 function generateCircuitUrl() {
   const base = window.location.origin + window.location.pathname;
   const params = new URLSearchParams();
   params.set('type', 'circuit');
   params.set('cr', document.getElementById('circuit-total-rounds').value || '1');
   params.set('crest', document.getElementById('circuit-rest').value || '0');
-  const exStr = circuitExercises.map(ex => `${ex.name}:${ex.duration}:${ex.rest}:${ex.rounds}`).join(',');
+  const exStr = circuitExercises.map(ex => `${encodeURIComponent(ex.name)}:${ex.duration}:${ex.rest}:${ex.rounds}`).join(',');
   params.set('ex', exStr);
   
   return base + '?' + params.toString();
@@ -3095,7 +3197,7 @@ const $importSummaryList = document.getElementById('import-summary-list');
 document.getElementById('btn-export-ui').addEventListener('click', () => {
   const allPresets = loadAllPresets();
   $exportListContainer.innerHTML = '';
-  exportDataMap = {};
+  exportDataMap = Object.create(null);
   let hasPresets = false;
 
   for (const type in allPresets) {
@@ -3105,19 +3207,24 @@ document.getElementById('btn-export-ui').addEventListener('click', () => {
 
     const catDiv = document.createElement('div');
     catDiv.className = 'export-category-label';
-    catDiv.innerHTML = `<label class="export-category" style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                          <input type="checkbox" class="cat-check" data-type="${type}" checked>
-                          ${type === 'amrap' ? 'AMRAP/FT' : type.toUpperCase()}
-                        </label>`;
+    catDiv.innerHTML = '<label class="export-category" style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" class="cat-check" checked></label>';
+    const category = catDiv.querySelector('label');
+    category.querySelector('input').dataset.type = type;
+    category.append(document.createTextNode(type === 'amrap' ? 'AMRAP/FT' : type.toUpperCase()));
     $exportListContainer.appendChild(catDiv);
 
-    exportDataMap[type] = {};
+    exportDataMap[type] = presetsOfType;
 
     for (const name in presetsOfType) {
-      exportDataMap[type][name] = presetsOfType[name];
       const itemDiv = document.createElement('label');
       itemDiv.className = 'export-item';
-      itemDiv.innerHTML = `<input type="checkbox" class="item-check" data-type="${type}" data-name="${name}" checked> ${name}`;
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = 'item-check';
+      checkbox.dataset.type = type;
+      checkbox.dataset.name = name;
+      checkbox.checked = true;
+      itemDiv.append(checkbox, document.createTextNode(` ${name}`));
       $exportListContainer.appendChild(itemDiv);
     }
   }
@@ -3132,7 +3239,9 @@ document.getElementById('btn-export-ui').addEventListener('click', () => {
   $exportListContainer.querySelectorAll('.cat-check').forEach(cb => {
     cb.addEventListener('change', (e) => {
       const type = e.target.dataset.type;
-      $exportListContainer.querySelectorAll(`.item-check[data-type="${type}"]`).forEach(item => item.checked = e.target.checked);
+      $exportListContainer.querySelectorAll('.item-check').forEach(item => {
+        if (item.dataset.type === type) item.checked = e.target.checked;
+      });
     });
   });
 
@@ -3143,11 +3252,11 @@ document.getElementById('btn-export-cancel').addEventListener('click', () => hid
 
 // --- EXPORT LOGIK ---
 function getExportData() {
-  const exportObj = {};
+  const exportObj = Object.create(null);
   $exportListContainer.querySelectorAll('.item-check:checked').forEach(cb => {
     const type = cb.dataset.type;
     const name = cb.dataset.name;
-    if (!exportObj[type]) exportObj[type] = {};
+    if (!exportObj[type]) exportObj[type] = Object.create(null);
     exportObj[type][name] = exportDataMap[type][name];
   });
   if (document.getElementById('export-include-settings').checked) {
@@ -3231,21 +3340,66 @@ $fileImportInput.addEventListener('change', (e) => {
 });
 
 // Queue all presets from the imported JSON, then process one-by-one
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isTimerInteger(value, min = 0) {
+  return Number.isSafeInteger(value) && value >= min;
+}
+
+function isValidImportedPreset(type, preset, isSegment = false) {
+  if (typeof type !== 'string' || !isRecord(preset)) return false;
+  if (Object.hasOwn(FIELDS, type) && (type !== 'rest' || isSegment)) {
+    return FIELDS[type].every(field => preset[field.key] === undefined || isTimerInteger(preset[field.key]));
+  }
+  if (type === 'circuit') {
+    return Array.isArray(preset.exercises) && (!isSegment || preset.exercises.length > 0) &&
+      preset.exercises.every(ex => isRecord(ex) && typeof ex.name === 'string' &&
+        isTimerInteger(ex.duration, 1) && isTimerInteger(ex.rest) && isTimerInteger(ex.rounds, 1)) &&
+      (preset.totalRounds === undefined || isTimerInteger(preset.totalRounds, 1)) &&
+      (preset.circuitRest === undefined || isTimerInteger(preset.circuitRest));
+  }
+  return !isSegment && type === 'compound' && Array.isArray(preset.segments) &&
+    preset.segments.every(seg => isRecord(seg) && isValidImportedPreset(seg.type, seg, true)) &&
+    (preset.totalRounds === undefined || isTimerInteger(preset.totalRounds, 1));
+}
+
+function readImportedSettings(settings) {
+  if (!isRecord(settings)) return null;
+  const accepted = {};
+  for (const key of ['showUrl', 'halfway']) {
+    if (typeof settings[key] === 'boolean') accepted[key] = settings[key];
+  }
+  if (['up', 'down'].includes(settings.dir)) accepted.dir = settings.dir;
+  for (const key of ['countdown', 'minStep', 'secStep']) {
+    if (isTimerInteger(settings[key], key === 'countdown' ? 0 : 1)) accepted[key] = settings[key];
+  }
+  return accepted;
+}
+
 function startImportProcess(data) {
+  if (!isRecord(data) || !Object.entries(data).every(([type, presets]) => type === '_settings'
+    ? isRecord(presets)
+    : isRecord(presets) && Object.values(presets).every(preset => isValidImportedPreset(type, preset)))) {
+    const message = isDK ? 'Filen indeholder en ugyldig træningsopsætning.' : 'The file contains an invalid workout setup.';
+    askConfirmation(message, null, 'OK');
+    return;
+  }
   importQueue = [];
   importResults = [];
   applyAllAction = null;
   $conflictApplyAll.checked = false;
 
-  for (const type in data) {
+  for (const type of Object.keys(data)) {
     if (type === '_settings') {
-      globalSettings = { ...globalSettings, ...data[type] };
+      globalSettings = { ...globalSettings, ...readImportedSettings(data[type]) };
       localStorage.setItem('farmGlobalSettings', JSON.stringify(globalSettings));
       applyGlobalSettingsUI();
-      importResults.push({ status: 'added', text: `Updated: <strong>Global Settings</strong>` });
+      importResults.push({ status: 'added', text: 'Updated: Global Settings' });
       continue;
     }
-    for (const name in data[type]) {
+    for (const name of Object.keys(data[type])) {
       importQueue.push({ type, name, originalName: name, data: data[type][name] });
     }
   }
@@ -3257,12 +3411,12 @@ function processNextImport() {
   while (importQueue.length > 0) {
     const item = importQueue[0];
     const currentPresets = loadAllPresets();
-    const exists = currentPresets[item.type] && currentPresets[item.type][item.name];
+    const exists = Object.hasOwn(currentPresets[item.type] || {}, item.name);
 
     if (!exists) {
       importQueue.shift();
       savePreset(item.type, item.name, item.data);
-      importResults.push({ status: 'added', text: `Added: <strong>${item.name}</strong> (${item.type})` });
+      importResults.push({ status: 'added', text: `Added: ${item.name} (${item.type})` });
     } else {
       if (applyAllAction) {
         importQueue.shift();
@@ -3279,7 +3433,7 @@ function processNextImport() {
 }
 
 function showConflictDialog(item) {
-  $conflictMessage.innerHTML = `Preset <strong>"${item.name}"</strong> (${item.type}) already exists.`;
+  $conflictMessage.textContent = `Preset "${item.name}" (${item.type}) already exists.`;
   $conflictRenameInput.value = item.name + ' (Imported)';
   $conflictApplyAll.checked = false;
   
@@ -3301,22 +3455,19 @@ function executeConflictActionSync(item, action, renameStr) {
   const currentPresets = loadAllPresets();
   
   if (action === 'skip') {
-    importResults.push({ status: 'skipped', text: `Skipped: <strong>${item.originalName}</strong>` });
+    importResults.push({ status: 'skipped', text: `Skipped: ${item.originalName}` });
   } else if (action === 'overwrite') {
     savePreset(item.type, item.name, item.data);
-    importResults.push({ status: 'overwritten', text: `Overwritten: <strong>${item.name}</strong>` });
+    importResults.push({ status: 'overwritten', text: `Overwritten: ${item.name}` });
   } else if (action === 'rename') {
-    let newName = renameStr || `${item.originalName} (1)`;
-    if (applyAllAction === 'rename') {
-      newName = `${item.originalName} (Imported)`;
-      let counter = 1;
-      while (currentPresets[item.type] && currentPresets[item.type][newName]) {
-        counter++;
-        newName = `${item.originalName} (Imported ${counter})`;
-      }
+    const presets = currentPresets[item.type] || {};
+    const baseName = applyAllAction === 'rename' ? `${item.originalName} (Imported)` : (renameStr || `${item.originalName} (1)`);
+    let newName = baseName;
+    for (let suffix = 2; Object.hasOwn(presets, newName); suffix++) {
+      newName = `${baseName} (${suffix})`;
     }
     savePreset(item.type, newName, item.data);
-    importResults.push({ status: 'renamed', text: `Renamed: <strong>${item.originalName}</strong> → <strong>${newName}</strong>` });
+    importResults.push({ status: 'renamed', text: `Renamed: ${item.originalName} → ${newName}` });
   }
 }
 
@@ -3332,7 +3483,7 @@ function finishImportProcess() {
     importResults.forEach(res => {
       const li = document.createElement('li');
       li.className = `import-${res.status}`;
-      li.innerHTML = res.text;
+      li.textContent = res.text;
       $importSummaryList.appendChild(li);
     });
   }
@@ -3423,9 +3574,9 @@ if ($miniClock && $miniClockContainer) {
     const now = new Date();
     const timeStr = fmtClock(now);
     
-    const isRunning = timerInterval !== null && document.getElementById('t-phase').textContent !== 'DONE!' && timerType !== 'clock';
+    const isRunning = workoutIsRunning();
     
-    if (isRunning) {
+    if (isRunning && countdownInterval === null) {
       const remainingSecs = calculateExactRemainingTime();
       
       const eowDate = new Date(now.getTime() + (remainingSecs * 1000));
@@ -3453,7 +3604,7 @@ if ($miniClock && $miniClockContainer) {
   const isDK = window.location.hostname === 'farmfitnesstimer.dk' || window.location.hostname === 'www.farmfitnesstimer.dk';
 
   if (p.title) {
-    const decodedTitle = decodeURIComponent(p.title.replace(/\+/g, ' '));
+    const decodedTitle = p.title;
     
     document.title = decodedTitle + " - Farm Fitness";
     const subtitleEl = document.querySelector('.menu-subtitle');
@@ -3508,17 +3659,7 @@ if ($miniClock && $miniClockContainer) {
 
       // Circuit URL parsing
       if (type === 'circuit' && p.ex) {
-        try {
-          circuitExercises = p.ex.split(',').map(s => {
-            const parts = s.split(':');
-            return {
-              name: decodeURIComponent(parts[0] || 'Exercise'),
-              duration: parseInt(parts[1]) || 45,
-              rest: parseInt(parts[2]) || 15,
-              rounds: parseInt(parts[3]) || 1,
-            };
-          });
-        } catch(e) { circuitExercises = []; }
+        circuitExercises = parseCircuitExercises(p.ex);
         openSetup('circuit');
         // Set global fields after setup opens
         setTimeout(() => {

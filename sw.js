@@ -1,9 +1,12 @@
-const CACHE_NAME = 'farm-fitness-timer-v1.0.58';
+const CACHE_PREFIX = 'farm-fitness-timer-';
+const CACHE_NAME = CACHE_PREFIX + 'v1.0.58-2';
 
 const PRECACHE_URLS = [
   './index.html',
   './manifest.json',
-  'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700;800&family=Oswald:wght@400;600;700;800&family=Source+Sans+3:wght@300;400;600&display=swap',
+  './favicon.svg',
+  './icon-192.png',
+  './icon-512.png',
 ];
 
 // Install: precache core assets
@@ -19,7 +22,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
