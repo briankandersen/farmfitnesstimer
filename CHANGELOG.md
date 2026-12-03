@@ -4,6 +4,10 @@ All notable changes to the Farm Fitness Timer will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.61] - 2026-12-03
+### Added
+* Show the app version at the bottom of the home screen, including offline.
+
 ## [1.0.60] - 2026-12-03
 ### Added
 * Show the current work or rest phase beside the timer and jump to adjacent steps from the workout screen.
