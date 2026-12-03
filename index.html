@@ -262,6 +262,7 @@
   }
 
   .timer-content {
+    --timer-phase-size: clamp(24px, min(5vw, 9vh), 64px);
     display: grid;
     grid-template-rows: minmax(44px, auto) auto minmax(44px, auto) auto;
     justify-items: center; align-items: center;
@@ -280,7 +281,7 @@
   }
   .timer-phase {
     font-family: 'Oswald', sans-serif; font-weight: 800;
-    font-size: clamp(16px, min(5vw, 9vh), 64px);
+    font-size: var(--timer-phase-size);
     letter-spacing: 0.06em;
     white-space: nowrap;
   }
@@ -308,7 +309,7 @@
     appearance: none; border: 0; background: transparent;
     width: fit-content; max-width: min(100%, 42rem); min-height: 44px;
     padding: 8px 16px; color: #a6a6a6;
-    font: 500 clamp(13px, 2vw, 16px) / 1.25 'Oswald', sans-serif;
+    font: 500 min(36px, calc(var(--timer-phase-size) * 0.78)) / 1.2 'Oswald', sans-serif;
     overflow-wrap: anywhere; cursor: pointer;
   }
   @media (hover: hover) {
