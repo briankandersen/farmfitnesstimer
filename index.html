@@ -859,7 +859,7 @@
       <label>Circuit Rest (s)</label>
       <div class="stepper-container">
         <button class="step-btn step-down" type="button" aria-label="Decrease">-</button>
-        <input type="number" id="circuit-rest" value="60" min="0" step="5">
+        <input type="number" id="circuit-rest" value="60" min="0" step="5" data-relative-step>
         <button class="step-btn step-up" type="button" aria-label="Increase">+</button>
       </div>
     </div>
@@ -901,7 +901,7 @@
         <label>Duration (s)</label>
         <div class="stepper-container">
           <button class="step-btn step-down" type="button" aria-label="Decrease">-</button>
-          <input type="number" id="ex-duration" value="45" min="5" step="5">
+          <input type="number" id="ex-duration" value="45" min="5" step="5" data-relative-step>
           <button class="step-btn step-up" type="button" aria-label="Increase">+</button>
         </div>
       </div>
@@ -909,7 +909,7 @@
         <label>Rest (s)</label>
         <div class="stepper-container">
           <button class="step-btn step-down" type="button" aria-label="Decrease">-</button>
-          <input type="number" id="ex-rest" value="15" min="0" step="5">
+          <input type="number" id="ex-rest" value="15" min="0" step="5" data-relative-step>
           <button class="step-btn step-up" type="button" aria-label="Increase">+</button>
         </div>
       </div>
@@ -948,7 +948,7 @@
         <label>Circuit Rest (s)</label>
         <div class="stepper-container">
           <button class="step-btn step-down" type="button" aria-label="Decrease">-</button>
-          <input type="number" id="cb-rest" value="60" min="0" step="5">
+          <input type="number" id="cb-rest" value="60" min="0" step="5" data-relative-step>
           <button class="step-btn step-up" type="button" aria-label="Increase">+</button>
         </div>
       </div>    
@@ -1417,6 +1417,13 @@ function readTimerNumber(value, fallback, min = 0) {
   return Number.isSafeInteger(number) ? Math.max(min, number) : fallback;
 }
 
+function configureTimerStep(input, key, type) {
+  const minutes = key === 'duration' && type === 'amrap';
+  const seconds = !minutes && ['work', 'rest', 'interval', 'duration', 'setrest'].includes(key);
+  input.step = minutes ? globalSettings.minStep : seconds ? globalSettings.secStep : 1;
+  input.toggleAttribute('data-relative-step', seconds);
+}
+
 const FIELDS = {
   rounds: [
     { key: 'work', label: 'Work (s)', def: 20, min: 1 },
@@ -1634,11 +1641,7 @@ function openSetup(type, params = {}) {
     const val = source[f.key] !== undefined ? source[f.key] : f.def;
     const div = document.createElement('div');
     div.className = 'field';
-    
-    let stepVal = 1;
-    if (f.key === 'duration' && type === 'amrap') stepVal = globalSettings.minStep; // AMRAP (Minutter)
-    else if (['work', 'rest', 'interval', 'setrest', 'duration'].includes(f.key)) stepVal = globalSettings.secStep; // Sekunder
-    
+
     div.innerHTML = `
       <label>${f.label}</label>
       <div class="stepper-container">
@@ -1649,7 +1652,7 @@ function openSetup(type, params = {}) {
     `;
     const input = div.querySelector('input');
     input.value = val;
-    input.step = stepVal;
+    configureTimerStep(input, f.key, type);
     $setupFields.appendChild(div);
   });
 
@@ -2051,11 +2054,7 @@ function openAddSegmentDialog(type, existingValues, editIdx) {
     const val = (existingValues && existingValues[f.key] !== undefined) ? existingValues[f.key] : f.def;
     const div = document.createElement('div'); 
     div.className = 'field';
-    
-    let stepVal = 1;
-    if (f.key === 'duration' && type === 'amrap') stepVal = globalSettings.minStep; // AMRAP
-    else if (['work', 'rest', 'interval', 'duration', 'setrest'].includes(f.key)) stepVal = globalSettings.secStep;
-    
+
     div.innerHTML = `
       <label>${f.label}</label>
       <div class="stepper-container">
@@ -2066,7 +2065,7 @@ function openAddSegmentDialog(type, existingValues, editIdx) {
     `;
     const input = div.querySelector('input');
     input.value = val;
-    input.step = stepVal;
+    configureTimerStep(input, f.key, type);
     $f.appendChild(div);
   });
 
@@ -3159,9 +3158,17 @@ document.addEventListener('click', (e) => {
   const input = container.querySelector('input[type="number"]');
   if (!input) return;
 
-  if (btn.classList.contains('step-down') || btn.textContent.trim() === '-') {
+  const down = btn.classList.contains('step-down') || btn.textContent.trim() === '-';
+  // Native steppers snap to a grid anchored at the minimum. Seconds step from the current value.
+  if (input.hasAttribute('data-relative-step') && Number.isFinite(input.valueAsNumber)) {
+    const step = readTimerNumber(input.step, 1, 1);
+    const min = input.min ? Number(input.min) : -Infinity;
+    const max = input.max ? Number(input.max) : Infinity;
+    const next = input.valueAsNumber + (down ? -step : step);
+    input.valueAsNumber = Math.max(min, Math.min(max, next));
+  } else if (down) {
     input.stepDown();
-  } else if (btn.classList.contains('step-up') || btn.textContent.trim() === '+') {
+  } else {
     input.stepUp();
   }
   
