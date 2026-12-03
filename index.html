@@ -266,28 +266,33 @@
     display: none; flex-direction: column;
     align-items: center; justify-content: center;
     height: 100vh; height: 100dvh; position: relative;
-    padding: 16px; overflow-y: auto;
+    padding: 16px; overflow-y: auto; scrollbar-gutter: stable both-edges;
   }
 
   .timer-content {
-    --timer-phase-size: clamp(24px, min(5vw, 9vh), 64px);
+    --timer-phase-size: clamp(26px, min(8vw, 13vh), 104px);
+    --timer-step-size: min(36px, max(16px, 4vw), calc(var(--timer-phase-size) * 0.8));
     display: grid;
-    grid-template-rows: minmax(44px, auto) auto minmax(44px, auto) auto;
+    grid-template-rows: auto auto auto;
     justify-items: center; align-items: center;
     gap: clamp(6px, 2vh, 20px);
     width: 100%; z-index: 1;
   }
   .timer-content:has(.clock-display) { grid-template-rows: auto auto; }
-  .timer-content:has(.clock-display) .timer-readout { grid-row: 1; }
+  .timer-content:has(.clock-display) .timer-readout {
+    grid-row: 1; display: block; min-height: 0; text-align: center;
+  }
   .timer-content:has(.clock-display) .timer-sub { grid-row: 2; }
 
   .timer-readout {
     grid-row: 2;
-    display: flex; align-items: baseline; justify-content: center;
-    gap: clamp(8px, 2vw, 36px);
-    width: 100%;
+    display: grid; align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: clamp(4px, 1vw, 24px);
+    width: 100%; min-height: max(44px, calc(var(--timer-step-size) * 3.6 + 12px));
   }
   .timer-phase {
+    grid-row: 1; text-align: center; line-height: 1.05;
     font-family: 'Oswald', sans-serif; font-weight: 800;
     font-size: var(--timer-phase-size);
     letter-spacing: 0.06em;
@@ -296,6 +301,7 @@
   .timer-phase:empty { display: none; }
 
   .timer-display {
+    grid-column: 2; max-width: 50vw;
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     font-weight: 800;
     font-size: clamp(28px, min(16vw, 24vh), 300px);
@@ -307,7 +313,8 @@
   }
 
   .timer-sub {
-    grid-row: 4; text-align: center;
+    grid-row: 3; text-align: center; min-height: 2.5em; max-width: 100%;
+    line-height: 1.25; overflow-wrap: anywhere;
     font-family: 'Oswald', sans-serif; font-weight: 400;
     font-size: clamp(14px, 3vh, 24px); color: var(--dim);
     letter-spacing: 0.06em;
@@ -315,10 +322,10 @@
 
   .timer-step-btn {
     appearance: none; border: 0; background: transparent;
-    width: fit-content; max-width: min(100%, 42rem); min-height: 44px;
-    padding: 8px 16px; color: #a6a6a6;
-    font: 500 min(36px, calc(var(--timer-phase-size) * 0.78)) / 1.2 'Oswald', sans-serif;
-    overflow-wrap: anywhere; cursor: pointer;
+    grid-row: 1; width: fit-content; max-width: 100%; min-height: 44px;
+    padding: 6px clamp(4px, 1vw, 12px); color: #a6a6a6;
+    font: 500 var(--timer-step-size) / 1.2 'Oswald', sans-serif;
+    text-align: center; cursor: pointer;
   }
   @media (hover: hover) {
     .timer-step-btn:hover { text-decoration: underline; }
@@ -326,12 +333,16 @@
   .timer-step-btn:focus-visible {
     outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px;
   }
-  #t-prev { grid-row: 1; }
-  #t-next { grid-row: 3; }
-  .timer-step-btn, .timer-sub {
+  #t-prev { grid-column: 1; justify-self: end; }
+  #t-next { grid-column: 3; justify-self: start; }
+  .timer-step-label, .timer-sub {
     display: -webkit-box;
     -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     overflow: hidden;
+  }
+  .timer-step-label { -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+  @media (max-width: 600px) {
+    .timer-display { font-size: clamp(30px, min(10vw, 24vh), 68px); }
   }
 
   .timer-controls {
@@ -663,7 +674,7 @@
     </ul>
   </div>
 
-  <footer class="menu-version">v1.0.61</footer>
+  <footer class="menu-version">v1.0.63</footer>
 </div>
 
 <div id="donate-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:400; backdrop-filter:blur(6px);">
@@ -957,12 +968,12 @@
 <div id="timer">
   <img src="" alt="Farm Fitness" class="timer-logo">
   <div class="timer-content">
-    <button class="timer-step-btn hidden" type="button" id="t-prev"></button>
+    <div class="timer-phase" id="t-phase"></div>
     <div class="timer-readout">
-      <div class="timer-phase" id="t-phase"></div>
+      <button class="timer-step-btn hidden" type="button" id="t-prev"><span class="timer-step-label"></span></button>
       <div class="timer-display" id="t-display">00:00</div>
+      <button class="timer-step-btn hidden" type="button" id="t-next"><span class="timer-step-label"></span></button>
     </div>
-    <button class="timer-step-btn hidden" type="button" id="t-next"></button>
     <div class="timer-sub" id="t-sub"></div>
   </div>
 
@@ -1870,8 +1881,9 @@ function renderStepButtons() {
     const available = workout && index >= 0 && index < workout.count;
     button.classList.toggle('hidden', !available);
     if (available) {
-      button.textContent = `${label}: ${stepName(workout.at(index))}`;
-      button.title = button.textContent;
+      const name = `${label}: ${stepName(workout.at(index))}`;
+      button.firstElementChild.textContent = name;
+      button.title = name;
     }
   }
 }
