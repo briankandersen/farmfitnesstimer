@@ -255,42 +255,70 @@
 
   /* ── TIMER SCREEN ── */
   #timer {
-    display: none; flex-direction: column; 
-    align-items: center; justify-content: space-evenly; 
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
     height: 100vh; height: 100dvh; position: relative;
-    padding: 20px; overflow: hidden;
+    padding: 16px; overflow-y: auto;
   }
 
+  .timer-content {
+    display: grid;
+    grid-template-rows: minmax(44px, auto) auto minmax(44px, auto) auto;
+    justify-items: center; align-items: center;
+    gap: clamp(6px, 2vh, 20px);
+    width: 100%; z-index: 1;
+  }
+  .timer-content:has(.clock-display) { grid-template-rows: auto auto; }
+  .timer-content:has(.clock-display) .timer-readout { grid-row: 1; }
+  .timer-content:has(.clock-display) .timer-sub { grid-row: 2; }
+
+  .timer-readout {
+    grid-row: 2;
+    display: flex; align-items: baseline; justify-content: center;
+    gap: clamp(8px, 2vw, 36px);
+    width: 100%;
+  }
   .timer-phase {
     font-family: 'Oswald', sans-serif; font-weight: 800;
-    font-size: clamp(32px, 8vw, 110px); /* Bliver nu KÆMPE på desktop (op til 110px) */
-    text-transform: uppercase; letter-spacing: 4px; 
-    margin-top: clamp(60px, 12vh, 140px); /* Sikrer at den altid bliver skubbet ned under logoet */
-    margin-bottom: 0;
-    z-index: 10;
-    text-align: center;
-    line-height: 1.1; 
-    padding: 0 15px; 
-    overflow-wrap: break-word; 
+    font-size: clamp(16px, min(5vw, 9vh), 64px);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
   }
+  .timer-phase:empty { display: none; }
 
   .timer-display {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     font-weight: 800;
-    /* Limit width so 5 chars (00:00) never exceed ~95% of viewport */
-    font-size: clamp(60px, min(25vh, 19vw), 400px); 
+    font-size: clamp(28px, min(16vw, 24vh), 300px);
     line-height: 1;
-    letter-spacing: -0.03em; 
+    letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
     text-align: center;
-    width: 100%;
-    padding: 0 10px;
     transition: color 0.3s;
   }
-  
+
   .timer-sub {
+    grid-row: 4; text-align: center;
     font-family: 'Oswald', sans-serif; font-weight: 400;
     font-size: clamp(14px, 3vh, 24px); color: var(--dim);
-    letter-spacing: 2px;
+    letter-spacing: 0.06em;
+  }
+
+  .timer-step-btn {
+    width: fit-content; max-width: min(100%, 42rem); min-height: 44px;
+    padding: 8px 16px; border: 1px solid var(--accent); border-radius: 6px;
+    background: var(--surface); color: var(--text);
+    font: 600 clamp(14px, 2.4vw, 20px) / 1.15 'Oswald', sans-serif;
+    overflow-wrap: anywhere; cursor: pointer;
+  }
+  .timer-step-btn:hover { background: var(--border); }
+  .timer-step-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  #t-prev { grid-row: 1; }
+  #t-next { grid-row: 3; }
+  .timer-step-btn, .timer-sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden;
   }
 
   .timer-controls {
@@ -449,26 +477,6 @@
   .seg-move-btn:hover { border-color: var(--accent); color: var(--accent); }
   .seg-del:hover { border-color: var(--danger); color: var(--danger); }
 
-  /* ── TIMER NAVIGATION ICONS (The fix for the arrows) ── */
-  .timer-nav-icon {
-    -webkit-appearance: none; appearance: none;
-    background: rgba(232, 168, 0, 0.05); /* Svag guld baggrund så den ligner en knap */
-    border: 1px solid rgba(232, 168, 0, 0.2); /* Svag guld kant */
-    color: var(--accent); cursor: pointer;
-    display: flex; align-items: center; justify-content: center;
-    padding: 10px 16px; /* Rektangulær form */
-    border-radius: 6px; /* Matchende afrunding */
-    transition: all 0.15s;
-    outline: none;
-  }
-  .timer-nav-icon:hover {
-    background: rgba(232, 168, 0, 0.15); 
-    border-color: rgba(232, 168, 0, 0.4);
-  }
-  .timer-nav-icon svg {
-    width: 24px; height: 24px;
-    fill: currentColor; /* Bruger knappens guld farve */
-  }
   .compound-empty {
     font-family: 'Oswald', sans-serif; font-size: 16px; color: var(--dim);
     text-align: center; padding: 40px 20px; letter-spacing: 2px; text-transform: uppercase;
@@ -540,10 +548,9 @@
   }
   
   @media (max-height: 500px) {
-    .timer-display { font-size: clamp(60px, 20vh, 200px); }
     .clock-display { font-size: clamp(50px, 18vh, 180px); }
     .timer-logo { top: 10px; width: clamp(80px, 15vw, 150px); }
-    .timer-controls { bottom: 15px; }
+    .timer-controls { margin-top: 6px; }
     .ctrl-btn { padding: 8px 24px; font-size: 16px; }
 
     #compound-setup h2, #circuit-setup h2 { 
@@ -584,10 +591,9 @@
   .step-btn:active { background: rgba(232, 168, 0, 0.2); }
 
   @media (max-height: 500px) and (orientation: landscape) {
-    #timer { padding: 10px; justify-content: space-around; }
+    #timer { padding: 8px; }
+    .timer-content { gap: 6px; }
     .timer-logo { display: none; }
-    .timer-phase { font-size: 16px; letter-spacing: 4px; }
-    .timer-display { font-size: 35vh; }
     .timer-sub { font-size: 14px; }
     .ctrl-btn { padding: 6px 16px; font-size: 14px; }
     .volume-control { display: none; }
@@ -602,8 +608,6 @@
 </div>
 
 <svg xmlns="http://www.w3.org/2000/svg" style="position: absolute; width: 0; height: 0; overflow: hidden;" aria-hidden="true">
-  <symbol id="icon-chevron-left" viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></symbol>
-  <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
 </svg>
 
 <div id="menu">
@@ -937,24 +941,16 @@
 
 <div id="timer">
   <img src="" alt="Farm Fitness" class="timer-logo">
-  <div class="timer-phase" id="t-phase"></div>
-  
-  <div id="t-next" style="font-family: 'Oswald', sans-serif; font-weight: 400; font-size: clamp(16px, 3vh, 26px); color: var(--dim); letter-spacing: 4px; text-transform: uppercase; margin-top: 40px; margin-bottom: 30px; z-index: 10; text-align: center; width: 100%;"></div>
-  
-  <div class="timer-display" id="t-display">00:00</div>
-  
-  <div style="display: flex; flex-direction: column; align-items: center; gap: 15px; z-index: 10; margin-bottom: 10px;">
-    <div class="timer-sub" id="t-sub" style="margin-top: 0; text-align: center;"></div>
-    
-    <div style="display: flex; align-items: center; gap: 12px;">
-      <button class="timer-nav-icon nav-btn" id="btn-prev-ex" style="display: none;"><svg><use href="#icon-chevron-left"></use></svg><svg style="margin-left:-12px;"><use href="#icon-chevron-left"></use></svg></button>
-      <button class="timer-nav-icon nav-btn" id="btn-prev-round" style="display: none;"><svg><use href="#icon-chevron-left"></use></svg></button>
-      
-      <button class="timer-nav-icon nav-btn" id="btn-next-round" style="display: none;"><svg><use href="#icon-chevron-right"></use></svg></button>
-      <button class="timer-nav-icon nav-btn" id="btn-next-ex" style="display: none;"><svg><use href="#icon-chevron-right"></use></svg><svg style="margin-left:-12px;"><use href="#icon-chevron-right"></use></svg></button>
+  <div class="timer-content">
+    <button class="timer-step-btn hidden" type="button" id="t-prev"></button>
+    <div class="timer-readout">
+      <div class="timer-phase" id="t-phase"></div>
+      <div class="timer-display" id="t-display">00:00</div>
     </div>
+    <button class="timer-step-btn hidden" type="button" id="t-next"></button>
+    <div class="timer-sub" id="t-sub"></div>
   </div>
-  
+
   <div class="timer-controls">
     <button class="ctrl-btn" id="btn-pause">Pause</button>
     <button class="ctrl-btn" id="btn-reset">Back</button>
@@ -1229,6 +1225,7 @@ const $menu = document.getElementById('menu'), $setup = document.getElementById(
   $timer = document.getElementById('timer'), $compoundSetup = document.getElementById('compound-setup'),
   $setupTitle = document.getElementById('setup-title'), $setupFields = document.getElementById('setup-fields'),
   $tPhase = document.getElementById('t-phase'), $tDisplay = document.getElementById('t-display'),
+  $prevStep = document.getElementById('t-prev'), $nextStep = document.getElementById('t-next'),
   $tSub = document.getElementById('t-sub'), $cdOverlay = document.getElementById('countdown-overlay'),
   $cdNum = document.getElementById('cd-num'), $urlInfo = document.getElementById('url-info'),
   $presetSelect = document.getElementById('preset-select'),
@@ -1241,11 +1238,11 @@ const $menu = document.getElementById('menu'), $setup = document.getElementById(
   $btnCompDelete = document.getElementById('btn-compound-delete');
 
 // ─── STATE ───
-let eowRemainingSeconds = 0;
-let timerType = null, timerInterval = null, isPaused = false, timerState = {};
+let timerType = null, timerInterval = null, isPaused = false;
+let workout = null, workoutStepState = null, workoutDirection = 'down';
+let workoutStepIndex = 0, renderedStepIndex = -1, pausedTickDelay = 1000;
 let countDirection = 'down', halfwayBeep = false;
-let compoundSegments = [], compoundRunning = false, compoundIndex = 0;
-let compoundTotalRounds = 1, compoundCurrentRound = 1;
+let compoundSegments = [];
 let saveContext = 'single';
 
 // Global Settings State
@@ -1257,8 +1254,6 @@ try {
 
 // Metronome state — handles drift correction when tab is backgrounded
 let countdownInterval = null;
-let compoundTransition = null;
-let compoundTransitionEndsAt = 0;
 const COMPOUND_TRANSITION_SECONDS = 3;
 const pendingWorkoutSounds = new Set();
 let expectedNextTick = 0;
@@ -1273,7 +1268,7 @@ function clearWorkoutInterval() {
 }
 
 function workoutIsRunning() {
-  return currentTickFunction !== null || countdownInterval !== null || compoundTransition !== null;
+  return currentTickFunction !== null || countdownInterval !== null;
 }
 
 function scheduleWorkoutSound(play, delay) {
@@ -1298,12 +1293,8 @@ function startMetronome(tickFn) {
 }
 
 function metronomeTick() {
-  if (isPaused) {
-    // Reset expected time while paused to avoid burst of catch-up ticks on resume
-    expectedNextTick = performance.now() + 1000;
-    return;
-  }
-  
+  if (isPaused) return;
+
   const now = performance.now();
   if (now >= expectedNextTick) {
     // Calculate missed ticks and process them (cap at 3600 to prevent runaway)
@@ -1317,8 +1308,6 @@ function metronomeTick() {
       
       if (currentTickFunction) currentTickFunction();
       actualTicksProcessed++;
-      
-      if (eowRemainingSeconds > 0) eowRemainingSeconds--;
       
       // A completed segment clears the tick function before moving on.
       if (!currentTickFunction) {
@@ -1335,8 +1324,6 @@ function metronomeTick() {
 
 // Circuit state
 let circuitExercises = [];
-let circuitRunning = false;
-let circuitState = {}; // { exIdx, exRound, circuitRound, phase, remaining }
 
 // ─── HELPERS ───
 // Utility: show/hide elements, format seconds as MM:SS, format Date as HH:MM:SS
@@ -1431,20 +1418,7 @@ function segmentTimerValues(type, values) {
 }
 
 function segmentDuration(seg) {
-  const type = seg.type;
-  if (Object.hasOwn(FIELDS, type)) seg = segmentTimerValues(type, seg);
-  switch (type) {
-    case 'rounds': { const wr = (seg.work + seg.rest) * seg.rounds - seg.rest; const sr = (seg.sets||1) > 1 ? (seg.setrest ?? 60) * ((seg.sets||1)-1) : 0; return wr * (seg.sets||1) + sr; }
-    case 'emom': return seg.interval * seg.rounds;
-    case 'amrap': return seg.duration * 60;
-    case 'rest': return seg.duration;
-    case 'circuit': {
-      let perCircuit = 0;
-      (seg.exercises||[]).forEach(ex => { perCircuit += (ex.duration + ex.rest) * ex.rounds; });
-      return perCircuit * (seg.totalRounds||1) + (seg.circuitRest||0) * Math.max(0, (seg.totalRounds||1) - 1);
-    }
-    default: return 0;
-  }
+  return stepsForSegment(seg).duration;
 }
 function segmentSummary(seg) {
   switch (seg.type) {
@@ -1475,101 +1449,10 @@ function updateSetupTotal() {
   $setupTotal.innerHTML = `Total: <strong>${fmt(totalSec)}</strong> (${Math.round(totalSec/60)} min)`;
 }
 
-// Calculate total workout duration across all segments/circuits
-function compoundTransitionDuration(rounds) {
-  return Math.max(0, compoundSegments.length * rounds - 1) * COMPOUND_TRANSITION_SECONDS;
-}
-
-function calculateTotalWorkoutTime() {
-  if (timerType === 'compound') {
-    let t = 0;
-    compoundSegments.forEach(seg => t += segmentDuration(seg));
-    const rounds = parseInt(document.getElementById('compound-total-rounds').value) || 1;
-    return t * rounds + compoundTransitionDuration(rounds);
-  } else if (timerType === 'circuit') {
-    return circuitTotalDuration();
-  } else {
-    const vals = getCurrentValues();
-    vals.type = timerType;
-    return segmentDuration(vals);
-  }
-}
-
-// Calculate elapsed seconds within a specific segment based on its current state
-function getElapsedInSegment(type, state) {
-  if (type === 'amrap') return state.elapsed || 0;
-  if (type === 'rest') return state.total - state.remaining;
-  if (type === 'emom') return (state.currentRound - 1) * state.interval + (state.interval - state.remaining);
-  
-  if (type === 'rounds') {
-    const setTime = state.rounds * state.work + Math.max(0, state.rounds - 1) * state.rest;
-    const fullSetTime = setTime + (state.setrest || 0);
-    let elapsed = (state.currentSet - 1) * fullSetTime;
-    
-    if (state.phase === 'setrest') {
-      elapsed += setTime + ((state.setrest || 0) - state.remaining);
-    } else {
-      let elapsedInSet = (state.currentRound - 1) * (state.work + state.rest);
-      if (state.phase === 'work') elapsedInSet += (state.work - state.remaining);
-      else if (state.phase === 'rest') elapsedInSet += state.work + (state.rest - state.remaining);
-      elapsed += elapsedInSet;
-    }
-    return elapsed;
-  }
-  
-  if (type === 'circuit') {
-    let roundTime = 0;
-    state.exercises.forEach(ex => roundTime += (ex.duration + ex.rest) * ex.rounds);
-    const fullCircTime = roundTime + (state.circRest || 0);
-    
-    let elapsed = (state.circuitRound - 1) * fullCircTime;
-    if (state.phase === 'circuit-rest') {
-      elapsed += roundTime + ((state.circRest || 0) - state.remaining);
-    } else {
-      for (let i = 0; i < state.exIdx; i++) {
-        const ex = state.exercises[i];
-        elapsed += (ex.duration + ex.rest) * ex.rounds;
-      }
-      const currEx = state.exercises[state.exIdx];
-      elapsed += (state.exRound - 1) * (currEx.duration + currEx.rest);
-      if (state.phase === 'work') elapsed += (currEx.duration - state.remaining);
-      else if (state.phase === 'rest') elapsed += currEx.duration + (currEx.rest - state.remaining);
-    }
-    return elapsed;
-  }
-  return 0;
-}
-
-// Master function: dynamically compute exact remaining time for the entire workout
-// Used by the mini-clock to show estimated end-of-workout (EOW) time
+// Remaining workout time follows the current step, including after a jump.
 function calculateExactRemainingTime() {
-  const total = calculateTotalWorkoutTime();
-  let elapsed = 0;
-
-  if (compoundRunning) {
-    const oneRoundTime = compoundSegments.reduce((acc, seg) => acc + segmentDuration(seg), 0);
-    elapsed += (compoundCurrentRound - 1) * oneRoundTime;
-    
-    for (let i = 0; i < compoundIndex; i++) {
-      elapsed += segmentDuration(compoundSegments[i]);
-    }
-    
-    const completedSegments = (compoundCurrentRound - 1) * compoundSegments.length + compoundIndex;
-    elapsed += completedSegments * COMPOUND_TRANSITION_SECONDS;
-    if (compoundTransition !== null) {
-      elapsed -= Math.max(0, Math.ceil((compoundTransitionEndsAt - performance.now()) / 1000));
-    } else {
-      const currSeg = compoundSegments[compoundIndex];
-      const state = currSeg.type === 'circuit' ? circuitState : timerState;
-      elapsed += getElapsedInSegment(currSeg.type, state);
-    }
-  } else if (circuitRunning) {
-    elapsed = getElapsedInSegment('circuit', circuitState);
-  } else {
-    elapsed = getElapsedInSegment(timerType, timerState);
-  }
-
-  return Math.max(0, total - Math.floor(elapsed));
+  const step = workoutStepState;
+  return workout && step ? workout.duration - step.offset - (step.duration - step.remaining) : 0;
 }
 
 // ─── PRESETS (localStorage) ───
@@ -1756,8 +1639,6 @@ function openSetup(type, params = {}) {
   updateSetupTotal();
 }
 
-function getSetupValues() { return getCurrentValues(); }
-
 // ─── COUNTDOWN OVERLAY ───
 // Show a visual countdown (3, 2, 1, GO) before starting the timer
 function startCountdown(callback) {
@@ -1803,6 +1684,7 @@ function startClock() {
   requestWakeLock();
   hide($menu); hide($setup); hide($compoundSetup); hide($circuitSetup);
   $tPhase.textContent = ''; $tSub.textContent = ''; $tDisplay.className = 'clock-display';
+  $tDisplay.style.color = ''; $tDisplay.style.textShadow = '';
   $timer.style.background = 'var(--bg)'; show($timer);
   
   document.getElementById('btn-pause').classList.add('hidden');
@@ -1820,224 +1702,236 @@ function startClock() {
     $tSub.className = 'clock-date';
   }
   
-  tick(); updateNavVisibility(); clearInterval(timerInterval); timerInterval = setInterval(tick, 500);
+  renderStepButtons();
+  tick(); clearInterval(timerInterval); timerInterval = setInterval(tick, 500);
 }
 
-// ─── ROUNDS TIMER ───
-function startRounds() {
-  const v = compoundRunning ? segmentTimerValues('rounds', compoundSegments[compoundIndex]) : getSetupValues();
-  hide($setup); hide($compoundSetup); hide($circuitSetup);
-  $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
-  document.getElementById('btn-pause').classList.remove('hidden');  
-  document.querySelector('.volume-control').classList.remove('hidden');
-  timerState = { work: v.work, rest: v.rest, rounds: v.rounds, sets: v.sets||1, setrest: v.setrest ?? 60,
-    currentSet: 1, currentRound: 1, phase: 'work', remaining: v.work, halfwayBeeped: false };
-  isPaused = false; updateRoundsDisplay(); updateNavVisibility();
-  startMetronome(tickRounds);
-  updateNavVisibility();
+// ─── WORKOUT STEPS ───
+const STEP_THEMES = {
+  work: ['var(--accent)', 'var(--accent-glow)', 'rgba(232,168,0,0.08)'],
+  rest: ['var(--rest)', 'var(--rest-glow)', 'rgba(240,237,232,0.05)'],
+  break: ['#c49000', 'var(--amrap-glow)', 'rgba(196,144,0,0.08)'],
+};
+
+// Compose steps without expanding every repetition into a separate object.
+function workoutStep(kind, name, duration, cue, halfway = false) {
+  return {
+    count: Number(duration > 0),
+    duration,
+    at: () => ({ kind, name, duration, cue, halfway, offset: 0, context: [] }),
+  };
 }
 
-function updateRoundsDisplay() {
-  const s = timerState;
-  let dv; if (countDirection === 'up') { if (s.phase === 'work') dv = s.work - s.remaining; else if (s.phase === 'rest') dv = s.rest - s.remaining; else dv = s.setrest - s.remaining; } else dv = s.remaining;
-  $tDisplay.textContent = fmt(dv);
-  if (s.phase === 'work') { $tPhase.textContent = 'WORK'; $tDisplay.style.color = 'var(--accent)'; $tDisplay.style.textShadow = '0 0 80px var(--accent-glow)'; $timer.style.background = 'linear-gradient(180deg, rgba(232,168,0,0.08) 0%, var(--bg) 60%)'; }
-  else if (s.phase === 'rest') { $tPhase.textContent = 'REST'; $tDisplay.style.color = 'var(--rest)'; $tDisplay.style.textShadow = '0 0 80px var(--rest-glow)'; $timer.style.background = 'linear-gradient(180deg, rgba(240,237,232,0.05) 0%, var(--bg) 60%)'; }
-  else { $tPhase.textContent = 'SET REST'; $tDisplay.style.color = '#c49000'; $tDisplay.style.textShadow = '0 0 80px var(--amrap-glow)'; $timer.style.background = 'linear-gradient(180deg, rgba(196,144,0,0.08) 0%, var(--bg) 60%)'; }
-  const si = s.sets > 1 ? ` · Set ${s.currentSet}/${s.sets}` : '';
-  let sub = `Round ${s.currentRound}/${s.rounds}${si}`;
-  if (compoundRunning) { const ri = compoundTotalRounds > 1 ? ` R${compoundCurrentRound}/${compoundTotalRounds}` : ''; sub = `[${compoundIndex+1}/${compoundSegments.length}${ri}] ${sub}`; };
-  $tSub.textContent = sub;
-}
-
-// Core tick: handles phase transitions (work → rest → next round → set rest → done)
-function tickRounds() {
-  if (isPaused) return; const s = timerState;
-  s.remaining--;
-  if (s.phase === 'work') beepAtHalfway(s, s.work);
-  if (s.remaining > 0 && s.remaining <= 3) beep321();
-  if (s.remaining <= 0) {
-    if (s.phase === 'work') {
-      if (s.currentRound >= s.rounds && s.currentSet >= s.sets) { finishSegment(); return; }
-      if (s.currentRound >= s.rounds) {
-        if (s.setrest > 0) { beepLong(); s.phase = 'setrest'; s.remaining = s.setrest; s.halfwayBeeped = false; }
-        else { beepGo(); s.currentSet++; s.currentRound = 1; s.phase = 'work'; s.remaining = s.work; s.halfwayBeeped = false; }
+function joinSteps(parts) {
+  const count = parts.reduce((sum, part) => sum + part.count, 0);
+  const duration = parts.reduce((sum, part) => sum + part.duration, 0);
+  return {
+    count, duration,
+    at(index) {
+      let offset = 0;
+      for (const part of parts) {
+        if (index < part.count) {
+          const step = part.at(index);
+          step.offset += offset;
+          return step;
+        }
+        index -= part.count;
+        offset += part.duration;
       }
-      else {
-        if (s.rest > 0) { beepHigh(); s.phase = 'rest'; s.remaining = s.rest; s.halfwayBeeped = false; }
-        else { beepLow(); s.currentRound++; s.phase = 'work'; s.remaining = s.work; s.halfwayBeeped = false; }
-      }
-    } else if (s.phase === 'rest') { beepLow(); s.currentRound++; s.phase = 'work'; s.remaining = s.work; s.halfwayBeeped = false; }
-    else if (s.phase === 'setrest') { beepGo(); s.currentSet++; s.currentRound = 1; s.phase = 'work'; s.remaining = s.work; s.halfwayBeeped = false; }
-  }
-  if (!isCatchingUp) updateRoundsDisplay();
+    },
+  };
 }
 
-// ─── EMOM TIMER ───
-function startEmom() {
-  const v = compoundRunning ? segmentTimerValues('emom', compoundSegments[compoundIndex]) : getSetupValues();
-  hide($setup); hide($compoundSetup); hide($circuitSetup);
-  $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
-  document.getElementById('btn-pause').classList.remove('hidden');
-  document.querySelector('.volume-control').classList.remove('hidden');
-  timerState = { interval: v.interval, rounds: v.rounds, currentRound: 1, remaining: v.interval, halfwayBeeped: false };
-  isPaused = false; updateEmomDisplay(); updateNavVisibility();
-  startMetronome(tickEmom);
-  updateNavVisibility();
+function repeatSteps(part, times, label) {
+  return {
+    count: part.count * times,
+    duration: part.duration * times,
+    at(index) {
+      const repetition = Math.floor(index / part.count);
+      const step = part.at(index % part.count);
+      step.offset += repetition * part.duration;
+      const context = label(repetition + 1);
+      if (context) step.context.push(context);
+      return step;
+    },
+  };
 }
 
-function updateEmomDisplay() {
-  const s = timerState;
-  $tDisplay.textContent = fmt(countDirection === 'up' ? (s.interval - s.remaining) : s.remaining);
-  $tPhase.textContent = 'EMOM'; $tDisplay.style.color = 'var(--accent)'; $tDisplay.style.textShadow = '0 0 80px var(--accent-glow)';
-  $timer.style.background = 'linear-gradient(180deg, rgba(232,168,0,0.06) 0%, var(--bg) 60%)';
-  let sub = `Round ${s.currentRound} / ${s.rounds}`;
-  if (compoundRunning) { const ri = compoundTotalRounds > 1 ? ` R${compoundCurrentRound}/${compoundTotalRounds}` : ''; sub = `[${compoundIndex+1}/${compoundSegments.length}${ri}] ${sub}`; };
-  $tSub.textContent = sub;
+function repeatWithRest(part, rest, times, label) {
+  return joinSteps([
+    repeatSteps(joinSteps([part, rest]), times - 1, label),
+    repeatSteps(part, 1, () => label(times)),
+  ]);
 }
 
-function tickEmom() {
-  if (isPaused) return; const s = timerState;
-  s.remaining--;
-  beepAtHalfway(s, s.interval);
-  if (s.remaining > 0 && s.remaining <= 3) beep321();
-  if (s.remaining <= 0) { if (s.currentRound >= s.rounds) { finishSegment(); return; } beepGo(); s.currentRound++; s.remaining = s.interval; s.halfwayBeeped = false; }
-  if (!isCatchingUp) updateEmomDisplay();
-}
-
-// ─── AMRAP / FOR TIME TIMER ───
-function startAmrap() {
-  const v = compoundRunning ? segmentTimerValues('amrap', compoundSegments[compoundIndex]) : getSetupValues();
-  hide($setup); hide($compoundSetup); hide($circuitSetup);
-  $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
-  document.getElementById('btn-pause').classList.remove('hidden');
-  document.querySelector('.volume-control').classList.remove('hidden');
-  timerState = { total: v.duration * 60, remaining: v.duration * 60, elapsed: 0, halfwayBeeped: false };
-  isPaused = false; updateAmrapDisplay(); updateNavVisibility();
-  if (timerState.remaining === 0) { finishSegment(); return; }
-  startMetronome(tickAmrap);
-  updateNavVisibility();
-}
-
-function updateAmrapDisplay() {
-  const s = timerState;
-  const displayVal = countDirection === 'up' ? s.elapsed : s.remaining;
-  $tDisplay.textContent = fmt(displayVal);
-  const label = countDirection === 'up' ? 'FOR TIME' : 'AMRAP';
-  $tPhase.textContent = label;
-  $tDisplay.style.color = countDirection === 'up' ? 'var(--rest)' : '#c49000';
-  $tDisplay.style.textShadow = countDirection === 'up' ? '0 0 80px var(--rest-glow)' : '0 0 80px var(--amrap-glow)';
-  $timer.style.background = countDirection === 'up'
-    ? 'linear-gradient(180deg, rgba(240,237,232,0.04) 0%, var(--bg) 60%)'
-    : 'linear-gradient(180deg, rgba(196,144,0,0.06) 0%, var(--bg) 60%)';
-  const subVal = countDirection === 'up' ? `Cap: ${fmt(s.total)}` : `Elapsed: ${fmt(s.elapsed)}`;
-  let sub = subVal;
-  if (compoundRunning) { const ri = compoundTotalRounds > 1 ? ` R${compoundCurrentRound}/${compoundTotalRounds}` : ''; sub = `[${compoundIndex+1}/${compoundSegments.length}${ri}] ${sub}`; };
-  $tSub.textContent = sub;
-}
-
-function tickAmrap() {
-  if (isPaused) return; const s = timerState;
-  s.remaining--;
-  s.elapsed++;
-  beepAtHalfway(s, s.total);
-  if (s.remaining > 0 && s.remaining <= 3) beep321();
-  if (s.remaining <= 0) { finishSegment(); return; }
-  if (!isCatchingUp) updateAmrapDisplay();
-}
-
-// ─── REST SEGMENT (compound) ───
-function startRest() {
-  const v = segmentTimerValues('rest', compoundSegments[compoundIndex]);
-  hide($compoundSetup); hide($circuitSetup);
-  $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
-  document.getElementById('btn-pause').classList.remove('hidden');
-  document.querySelector('.volume-control').classList.remove('hidden');
-  timerState = { total: v.duration, remaining: v.duration };
-  isPaused = false; updateRestDisplay();
-  if (timerState.remaining === 0) { finishSegment(); return; }
-  startMetronome(tickRest);
-}
-
-function updateRestDisplay() {
-  const s = timerState;
-  $tDisplay.textContent = fmt(s.remaining); $tPhase.textContent = 'REST';
-  $tDisplay.style.color = 'var(--rest)'; $tDisplay.style.textShadow = '0 0 80px var(--rest-glow)';
-  $timer.style.background = 'linear-gradient(180deg, rgba(240,237,232,0.05) 0%, var(--bg) 60%)';
-  const ri = compoundTotalRounds > 1 ? ` R${compoundCurrentRound}/${compoundTotalRounds}` : '';
-  $tSub.textContent = `[${compoundIndex+1}/${compoundSegments.length}${ri}] Rest`;
-}
-
-function tickRest() {
-  if (isPaused) return; const s = timerState;
-  s.remaining--;
-  if (s.remaining > 0 && s.remaining <= 3) beep321();
-  if (s.remaining <= 0) { finishSegment(); return; }
-  if (!isCatchingUp) updateRestDisplay();
-}
-
-// ─── FINISH ───
-// Called when a segment completes — advances compound queue or finishes the workout
-function queueCompoundTransition() {
-  const delay = COMPOUND_TRANSITION_SECONDS * 1000;
-  compoundTransitionEndsAt = performance.now() + delay;
-  compoundTransition = setTimeout(() => {
-    compoundTransition = null;
-    startCompoundSegment(compoundIndex);
-  }, delay);
-}
-
-function finishSegment() {
-  clearWorkoutInterval();
-  if (compoundRunning) {
-    compoundIndex++;
-    if (compoundIndex >= compoundSegments.length) {
-      // End of this compound round
-      if (compoundCurrentRound < compoundTotalRounds) {
-        compoundCurrentRound++;
-        compoundIndex = 0;
-        beepLong();
-        $tPhase.textContent = 'NEXT ROUND';
-        $tDisplay.textContent = `${compoundCurrentRound}/${compoundTotalRounds}`;
-        $tDisplay.style.fontSize = 'clamp(40px, 12vw, 120px)';
-        $tDisplay.style.color = 'var(--accent)'; $tDisplay.style.textShadow = '0 0 40px var(--accent-glow)';
-        $tSub.textContent = `Compound Round ${compoundCurrentRound} of ${compoundTotalRounds}`;
-        queueCompoundTransition();
-      } else {
-        compoundRunning = false; finishTimer();
-      }
-    } else {
-      beepLong();
-      $tPhase.textContent = 'NEXT UP';
-      const next = compoundSegments[compoundIndex];
-      $tDisplay.textContent = (next.type === 'amrap' ? 'AMRAP' : next.type).toUpperCase();
-      $tDisplay.style.fontSize = 'clamp(40px, 12vw, 120px)';
-      $tDisplay.style.color = 'var(--accent)'; $tDisplay.style.textShadow = '0 0 40px var(--accent-glow)';
-      const roundInfo = compoundTotalRounds > 1 ? ` · Round ${compoundCurrentRound}/${compoundTotalRounds}` : '';
-      $tSub.textContent = `[${compoundIndex+1}/${compoundSegments.length}]${roundInfo} ${segmentSummary(next)}`;
-      queueCompoundTransition();
+function stepsForSegment(segment) {
+  const type = segment.type;
+  const values = Object.hasOwn(FIELDS, type) ? segmentTimerValues(type, segment) : segment;
+  switch (type) {
+    case 'rounds': {
+      const work = workoutStep('work', 'Work', values.work, beepLow, true);
+      const rest = workoutStep('rest', 'Rest', values.rest, beepHigh);
+      const rounds = repeatWithRest(work, rest, values.rounds, round => `Round ${round}/${values.rounds}`);
+      const setRest = workoutStep('break', 'Set rest', values.setrest, beepLong);
+      return repeatWithRest(rounds, setRest, values.sets, set => values.sets > 1 ? `Set ${set}/${values.sets}` : '');
     }
-  } else { finishTimer(); }
+    case 'emom':
+      return repeatSteps(workoutStep('work', 'EMOM', values.interval, beepGo, true), values.rounds,
+        round => `Round ${round}/${values.rounds}`);
+    case 'amrap':
+      return workoutStep('work', segment._direction === 'up' ? 'For Time' : 'AMRAP', values.duration * 60, beepGo, true);
+    case 'rest':
+      return workoutStep('rest', 'Rest', values.duration, beepHigh);
+    case 'circuit': {
+      const exercises = (values.exercises || []).map((exercise, index, list) => {
+        const name = exercise.name || 'Exercise';
+        const work = workoutStep('work', name, readTimerNumber(exercise.duration, 45, 1), beepGo);
+        const rest = workoutStep('rest', `Rest after ${name}`, readTimerNumber(exercise.rest, 15), beepHigh);
+        const reps = readTimerNumber(exercise.rounds, 1, 1);
+        return repeatSteps(joinSteps([work, rest]), reps, rep =>
+          `Exercise ${index + 1}/${list.length}${reps > 1 ? ` · Rep ${rep}/${reps}` : ''}`);
+      });
+      const rounds = readTimerNumber(values.totalRounds, 1, 1);
+      const rest = workoutStep('break', 'Circuit rest', readTimerNumber(values.circuitRest, 0), beepLong);
+      return exercises.length ? repeatWithRest(joinSteps(exercises), rest, rounds, round => `Circuit ${round}/${rounds}`) : joinSteps([]);
+    }
+    default:
+      return joinSteps([]);
+  }
 }
 
-// Final workout completion: triple beep, show DONE screen, release wake lock
+function compoundSteps(segments, rounds) {
+  const playable = segments.map((segment, index) => ({ part: stepsForSegment(segment), number: index + 1 }))
+    .filter(({ part }) => part.count);
+  if (!playable.length) return joinSteps([]);
+  const parts = playable.flatMap(({ part, number }, index) => {
+    const segment = repeatSteps(part, 1, () => `Segment ${number}/${segments.length}`);
+    return index === 0 ? [segment] : [
+      workoutStep('break', `Transition to segment ${number}`, COMPOUND_TRANSITION_SECONDS, beepLong),
+      segment,
+    ];
+  });
+  const roundRest = workoutStep('break', 'Compound round transition', COMPOUND_TRANSITION_SECONDS, beepLong);
+  return repeatWithRest(joinSteps(parts), roundRest, rounds, round => rounds > 1 ? `Compound round ${round}/${rounds}` : '');
+}
+
+function startWorkout(steps, direction = 'down') {
+  workout = steps;
+  workoutDirection = direction;
+  isPaused = false;
+  renderedStepIndex = -1;
+  $tDisplay.className = 'timer-display';
+  $tSub.className = 'timer-sub';
+  document.querySelector('.volume-control').classList.remove('hidden');
+  show($timer);
+  if (!steps.count) {
+    workoutStepState = null;
+    finishTimer();
+    return;
+  }
+  enterWorkoutStep(0);
+  renderWorkout();
+  startMetronome(tickWorkout);
+}
+
+function enterWorkoutStep(index) {
+  workoutStepIndex = index;
+  const step = workout.at(index);
+  workoutStepState = { ...step, remaining: step.duration, halfwayBeeped: false };
+}
+
+function workoutTimeDisplay() {
+  const step = workoutStepState;
+  return step && workoutDirection === 'up' ? step.duration - step.remaining : (step?.remaining ?? 0);
+}
+
+function stepName(step) {
+  return [step.name, ...step.context].join(' · ');
+}
+
+function renderStepButtons() {
+  for (const [button, delta, label] of [[$prevStep, -1, 'Previous'], [$nextStep, 1, 'Next']]) {
+    const index = workoutStepIndex + delta;
+    const available = workout && index >= 0 && index < workout.count;
+    button.classList.toggle('hidden', !available);
+    if (available) {
+      button.textContent = `${label}: ${stepName(workout.at(index))}`;
+      button.title = button.textContent;
+    }
+  }
+}
+
+function renderWorkout() {
+  $tDisplay.textContent = fmt(workoutTimeDisplay());
+  if (renderedStepIndex === workoutStepIndex) return;
+  renderedStepIndex = workoutStepIndex;
+  const step = workoutStepState;
+  $tPhase.textContent = step.kind === 'work' ? 'WORK' : 'REST';
+  $tSub.textContent = stepName(step);
+  const [color, glow, background] = STEP_THEMES[step.kind];
+  $tPhase.style.color = color;
+  $tDisplay.style.color = color;
+  $tDisplay.style.textShadow = `0 0 80px ${glow}`;
+  $timer.style.background = `linear-gradient(180deg, ${background} 0%, var(--bg) 60%)`;
+  renderStepButtons();
+}
+
+function tickWorkout() {
+  const step = workoutStepState;
+  step.remaining--;
+  if (step.halfway) beepAtHalfway(step, step.duration);
+  if (step.remaining > 0 && step.remaining <= 3) beep321();
+  if (step.remaining === 0) {
+    if (workoutStepIndex === workout.count - 1) {
+      finishTimer();
+      return;
+    }
+    enterWorkoutStep(workoutStepIndex + 1);
+    workoutStepState.cue();
+  }
+  if (!isCatchingUp) renderWorkout();
+}
+
+function jumpWorkoutStep(delta) {
+  const index = renderedStepIndex + delta;
+  if (!currentTickFunction || !workout || index < 0 || index >= workout.count) return;
+  const focused = document.activeElement;
+  clearWorkoutSounds();
+  enterWorkoutStep(index);
+  expectedNextTick = performance.now() + 1000;
+  pausedTickDelay = 1000;
+  renderWorkout();
+  if ((focused === $prevStep || focused === $nextStep) && focused.classList.contains('hidden')) {
+    ($prevStep.classList.contains('hidden') ? $nextStep : $prevStep).focus();
+  }
+}
+
+function toggleWorkoutPause() {
+  if (!currentTickFunction) return;
+  isPaused = !isPaused;
+  if (isPaused) pausedTickDelay = Math.max(0, expectedNextTick - performance.now());
+  else expectedNextTick = performance.now() + pausedTickDelay;
+  document.getElementById('btn-pause').textContent = isPaused ? 'Resume' : 'Pause';
+}
+
 function finishTimer() {
   releaseWakeLock();
-  updateNavVisibility();
   clearWorkoutInterval();
+  clearWorkoutSounds();
   silentAudio.pause();
   isCatchingUp = false;
-  beepLong(); 
+  beepLong();
   scheduleWorkoutSound(beepLong, 400);
   scheduleWorkoutSound(beepLong, 800);
-  
+
   $tPhase.textContent = 'DONE!';
-  const completed = { rounds: timerState.work, emom: timerState.interval, amrap: timerState.elapsed };
-  $tDisplay.textContent = fmt(countDirection === 'up' ? (completed[timerType] ?? 0) : 0);
-  $tDisplay.style.fontSize = '';
-  $tDisplay.style.color = 'var(--accent)'; 
+  $tPhase.style.color = 'var(--accent)';
+  $tDisplay.textContent = fmt(workoutTimeDisplay());
+  $tDisplay.style.color = 'var(--accent)';
   $tDisplay.style.textShadow = '0 0 80px var(--accent-glow)';
   $timer.style.background = 'linear-gradient(180deg, rgba(232,168,0,0.12) 0%, var(--bg) 60%)';
+  workout = null;
+  renderStepButtons();
 
   hide(document.getElementById('btn-pause'));
   show(document.getElementById('btn-reset'));
@@ -2048,12 +1942,14 @@ function finishTimer() {
 function startTimer() {
   $urlDisplay.style.display = 'none';
   document.getElementById('btn-toggle-url').textContent = 'Show URL';
-  localStorage.setItem('farmLastUsed_' + timerType, JSON.stringify(getCurrentValues()));
-  
+  const values = getCurrentValues();
+  localStorage.setItem('farmLastUsed_' + timerType, JSON.stringify(values));
   history.pushState({ view: 'timer' }, '');
-
-  const starter = { rounds: startRounds, emom: startEmom, amrap: startAmrap }[timerType];
-  if (starter) startCountdown(() => starter());
+  const steps = stepsForSegment({ ...values, type: timerType });
+  startCountdown(() => {
+    hide($setup);
+    startWorkout(steps, values._direction);
+  });
 }
 
 // ─── COMPOUND SETUP ───
@@ -2074,9 +1970,7 @@ function openCompoundSetup() {
 function renderCompoundList() {
   $compoundList.innerHTML = '';
   if (compoundSegments.length === 0) { $compoundList.innerHTML = '<div class="compound-empty">No segments added yet</div>'; $compoundTotal.textContent = ''; return; }
-  let totalSec = 0;
   compoundSegments.forEach((seg, i) => {
-    totalSec += segmentDuration(seg);
     const typeLabel = seg.type === 'amrap' ? 'AMRAP/FT' : seg.type.toUpperCase();
     const div = document.createElement('div'); div.className = 'compound-segment'; div.dataset.idx = i;
     div.innerHTML = `<span class="seg-num">${i+1}</span><span class="seg-type ${seg.type==='rest'?'rest-type':''}"></span><span class="seg-details"></span><div class="seg-move"><button class="seg-move-btn" data-action="up" data-idx="${i}" aria-label="Move up">▲</button><button class="seg-move-btn" data-action="down" data-idx="${i}" aria-label="Move down">▼</button></div><button class="seg-del" data-idx="${i}" aria-label="Delete">✕</button>`;
@@ -2084,11 +1978,11 @@ function renderCompoundList() {
     div.querySelector('.seg-details').textContent = `${segmentSummary(seg)} · ${fmt(segmentDuration(seg))}`;
     $compoundList.appendChild(div);
   });
-  const perRound = totalSec + compoundTransitionDuration(1);
+  const perRound = compoundSteps(compoundSegments, 1).duration;
   $compoundTotal.innerHTML = `Total: <strong>${fmt(perRound)}</strong> (${Math.round(perRound/60)} min)`;
-  const cRounds = parseInt(document.getElementById('compound-total-rounds').value) || 1;
+  const cRounds = readTimerNumber(document.getElementById('compound-total-rounds').value, 1, 1);
   if (cRounds > 1) {
-    const grandTotal = totalSec * cRounds + compoundTransitionDuration(cRounds);
+    const grandTotal = compoundSteps(compoundSegments, cRounds).duration;
     $compoundTotal.innerHTML = `Per round: <strong>${fmt(perRound)}</strong> · Total (×${cRounds}): <strong>${fmt(grandTotal)}</strong> (${Math.round(grandTotal/60)} min)`;
   }
   localStorage.setItem('farmLastUsed_compound', JSON.stringify({ segments: compoundSegments, totalRounds: cRounds }));
@@ -2285,46 +2179,15 @@ document.getElementById('btn-cb-save').addEventListener('click', () => {
   hide($cbDialog); renderCompoundList();
 });
 
-function startCompoundSegment(idx) {
-  $tDisplay.style.fontSize = '';
-  circuitRunning = false;
-  const seg = compoundSegments[idx];
-  if (seg.type === 'circuit') {
-    startCircuitFromCompound(seg);
-  } else {
-    const starters = { rounds: startRounds, emom: startEmom, amrap: startAmrap, rest: startRest };
-    if (starters[seg.type]) starters[seg.type]();
-  }
-}
-
-function startCircuitFromCompound(seg) {
-  circuitRunning = true;
-  circuitState = {
-    exercises: seg.exercises,
-    totalRounds: seg.totalRounds || 1,
-    circRest: seg.circuitRest || 0,
-    circuitRound: 1, exIdx: 0, exRound: 1,
-    phase: 'work', remaining: seg.exercises[0].duration,
-  };
-  $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
-  document.getElementById('btn-pause').classList.remove('hidden');
-  document.querySelector('.volume-control').classList.remove('hidden');
-  isPaused = false;
-  updateCircuitDisplay(); updateNavVisibility();
-  startMetronome(tickCircuit);
-}
-
 document.getElementById('btn-compound-start').addEventListener('click', () => {
   if (compoundSegments.length === 0) return;
-  eowRemainingSeconds = calculateTotalWorkoutTime(); // NYT
-  ensureAudio();
-  const cRounds = parseInt(document.getElementById('compound-total-rounds').value) || 1;
-  localStorage.setItem('farmLastUsed_compound', JSON.stringify({ segments: compoundSegments, totalRounds: cRounds }));
-  compoundRunning = true; compoundIndex = 0; compoundTotalRounds = cRounds; compoundCurrentRound = 1;
-  countDirection = 'down'; halfwayBeep = false;
-  hide($compoundSetup); hide($circuitSetup); 
+  const rounds = readTimerNumber(document.getElementById('compound-total-rounds').value, 1, 1);
+  const steps = compoundSteps(compoundSegments, rounds);
+  localStorage.setItem('farmLastUsed_compound', JSON.stringify({ segments: compoundSegments, totalRounds: rounds }));
+  halfwayBeep = globalSettings.halfway;
+  hide($compoundSetup);
   history.pushState({ view: 'timer' }, '');
-  startCountdown(() => startCompoundSegment(0));
+  startCountdown(() => startWorkout(steps));
 });
 
 document.getElementById('btn-compound-reset').addEventListener('click', () => {
@@ -2346,11 +2209,15 @@ const $btnCircDelete = document.getElementById('btn-circuit-delete');
 const $addExDialog = document.getElementById('add-exercise-dialog');
 
 function circuitTotalDuration() {
-  const cRounds = parseInt(document.getElementById('circuit-total-rounds').value) || 1;
-  const cRest = parseInt(document.getElementById('circuit-rest').value) || 0;
-  let perCircuit = 0;
-  circuitExercises.forEach(ex => { perCircuit += (ex.duration + ex.rest) * ex.rounds; });
-  return perCircuit * cRounds + cRest * Math.max(0, cRounds - 1);
+  return stepsForSegment(circuitSetupValues()).duration;
+}
+
+function circuitSetupValues() {
+  return {
+    type: 'circuit', exercises: circuitExercises,
+    totalRounds: readTimerNumber(document.getElementById('circuit-total-rounds').value, 1, 1),
+    circuitRest: readTimerNumber(document.getElementById('circuit-rest').value, 0),
+  };
 }
 
 function exerciseSummary(ex) {
@@ -2474,33 +2341,15 @@ $btnCircDelete.addEventListener('click', () => {
 // Circuit start
 document.getElementById('btn-circuit-start').addEventListener('click', () => {
   if (circuitExercises.length === 0) return;
-  eowRemainingSeconds = calculateTotalWorkoutTime(); // NYT
+  const values = circuitSetupValues();
+  const steps = stepsForSegment(values);
   document.getElementById('circuit-url-display').style.display = 'none';
   document.getElementById('btn-circuit-toggle-url').textContent = 'Show URL';
-  ensureAudio();
-  const totalRounds = parseInt(document.getElementById('circuit-total-rounds').value) || 1;
-  const circRest = parseInt(document.getElementById('circuit-rest').value) || 0;
-  localStorage.setItem('farmLastUsed_circuit', JSON.stringify({
-    exercises: circuitExercises, totalRounds, circuitRest: circRest
-  }));
-  circuitRunning = true;
-  circuitState = {
-    exercises: circuitExercises,
-    totalRounds, circRest,
-    circuitRound: 1, exIdx: 0, exRound: 1,
-    phase: 'work', remaining: circuitExercises[0].duration,
-  };
+  const { exercises, totalRounds, circuitRest } = values;
+  localStorage.setItem('farmLastUsed_circuit', JSON.stringify({ exercises, totalRounds, circuitRest }));
   hide($circuitSetup);
   history.pushState({ view: 'timer' }, '');
-  startCountdown(() => {
-    $tDisplay.className = 'timer-display'; $tSub.className = 'timer-sub'; show($timer);
-    document.getElementById('btn-pause').classList.remove('hidden');
-    document.querySelector('.volume-control').classList.remove('hidden');
-    isPaused = false;
-    updateCircuitDisplay();
-    updateNavVisibility();
-    startMetronome(tickCircuit);
-  });
+  startCountdown(() => startWorkout(steps));
 });
 
 document.getElementById('btn-circuit-reset').addEventListener('click', () => {
@@ -2513,148 +2362,6 @@ document.getElementById('btn-circuit-reset').addEventListener('click', () => {
     renderCircuitList();
   }, (isDK ? "Ryd alt" : "Clear all"));
 });
-
-// Hjælpefunktion: Kigger ét skridt frem i Circuit-køen
-// Hjælpefunktion: Kigger ét skridt frem i Circuit-køen
-function getNextCircuitText() {
-  const cs = circuitState;
-  const ex = cs.exercises[cs.exIdx];
-
-  // Tjekker om vi er ved vejs ende i denne specifikke Circuit
-  const isLastRep = (cs.exRound >= ex.rounds);
-  const isLastEx = (cs.exIdx >= cs.exercises.length - 1);
-  const isLastCircuit = (cs.circuitRound >= cs.totalRounds);
-
-  // 1. Hvis vi arbejder, og der ER en pause, så er pausen det næste
-  if (cs.phase === 'work' && ex.rest > 0) {
-    return `Next: Rest (${ex.rest}s)`;
-  }
-
-  // 2. Hvis vi er i pause, ELLER hvis vi arbejdede uden pause, finder vi næste øvelse
-  if (!isLastRep) {
-    return `Next: ${ex.name} (Rep ${cs.exRound + 1})`;
-  } else if (!isLastEx) {
-    return `Next: ${cs.exercises[cs.exIdx + 1].name}`;
-  } else if (!isLastCircuit) {
-    if (cs.phase !== 'circuit-rest' && cs.circRest > 0) {
-      return `Next: Circuit Rest (${cs.circRest}s)`;
-    }
-    return `Next: ${cs.exercises[0].name} (Circuit ${cs.circuitRound + 1})`;
-  }
-
-  // 3. Vi er i absolut sidste fase af denne Circuit!
-  // Men tjek lige om vi er inde i en større "Compound" workout med flere segmenter:
-  if (compoundRunning) {
-    if (compoundIndex < compoundSegments.length - 1) {
-      const nextSeg = compoundSegments[compoundIndex + 1];
-      const typeLabel = nextSeg.type === 'amrap' ? 'AMRAP/FT' : nextSeg.type.toUpperCase();
-      return `Next: ${typeLabel}`;
-    } else if (compoundCurrentRound < compoundTotalRounds) {
-      return `Next: Round ${compoundCurrentRound + 1} (Compound)`;
-    }
-  }
-
-  // 4. Hvis alt ovenstående er falsk, er workouten 100% færdig!
-  return `— DONE —`;
-}
-
-function updateCircuitDisplay() {
-  const cs = circuitState;
-  const ex = cs.exercises[cs.exIdx];
-  $tDisplay.textContent = fmt(cs.remaining);
-
-  if (cs.phase === 'work') {
-    $tPhase.textContent = ex.name.toUpperCase();
-    $tDisplay.style.color = 'var(--accent)';
-    $tDisplay.style.textShadow = '0 0 80px var(--accent-glow)';
-    $timer.style.background = 'linear-gradient(180deg, rgba(232,168,0,0.08) 0%, var(--bg) 60%)';
-  } else if (cs.phase === 'rest') {
-    $tPhase.textContent = 'REST';
-    $tDisplay.style.color = 'var(--rest)';
-    $tDisplay.style.textShadow = '0 0 80px var(--rest-glow)';
-    $timer.style.background = 'linear-gradient(180deg, rgba(240,237,232,0.05) 0%, var(--bg) 60%)';
-  } else if (cs.phase === 'circuit-rest') {
-    $tPhase.textContent = 'CIRCUIT REST';
-    $tDisplay.style.color = '#c49000';
-    $tDisplay.style.textShadow = '0 0 80px var(--amrap-glow)';
-    $timer.style.background = 'linear-gradient(180deg, rgba(196,144,0,0.08) 0%, var(--bg) 60%)';
-  }
-
-  const exInfo = ex.rounds > 1 ? ` · Rep ${cs.exRound}/${ex.rounds}` : '';
-  let sub = `Exercise ${cs.exIdx+1}/${cs.exercises.length}${exInfo} · Circuit ${cs.circuitRound}/${cs.totalRounds}`;
-  if (compoundRunning) { const ri = compoundTotalRounds > 1 ? ` R${compoundCurrentRound}/${compoundTotalRounds}` : ''; sub = `[${compoundIndex+1}/${compoundSegments.length}${ri}] ${sub}`; };
-  $tSub.textContent = sub;
-  
-  document.getElementById('t-next').textContent = getNextCircuitText();
-}
-
-function tickCircuit() {
-  if (isPaused) return;
-  const cs = circuitState;
-  cs.remaining--;
-  if (cs.remaining > 0 && cs.remaining <= 3) beep321();
-
-  if (cs.remaining <= 0) {
-    const ex = cs.exercises[cs.exIdx];
-
-    if (cs.phase === 'work') {
-      // Work done → rest (if rest > 0)
-      if (ex.rest > 0) {
-        beepHigh();
-        cs.phase = 'rest'; cs.remaining = ex.rest;
-      } else {
-        // No rest, advance directly
-        advanceCircuit();
-        if (!circuitRunning) return;
-      }
-    } else if (cs.phase === 'rest') {
-      beepLow();
-      advanceCircuit();
-      if (!circuitRunning) return;
-    } else if (cs.phase === 'circuit-rest') {
-      beepGo();
-      cs.circuitRound++;
-      cs.exIdx = 0; cs.exRound = 1;
-      cs.phase = 'work'; cs.remaining = cs.exercises[0].duration;
-    }
-  }
-  if (circuitRunning && !isCatchingUp) updateCircuitDisplay();
-}
-
-// Advance to the next exercise/round/circuit-round, or finish
-function advanceCircuit() {
-  const cs = circuitState;
-  const ex = cs.exercises[cs.exIdx];
-
-  if (cs.exRound < ex.rounds) {
-    // More rounds of this exercise
-    beepLow();
-    cs.exRound++; cs.phase = 'work'; cs.remaining = ex.duration;
-  } else if (cs.exIdx < cs.exercises.length - 1) {
-    // Next exercise
-    beepGo();
-    cs.exIdx++; cs.exRound = 1;
-    cs.phase = 'work'; cs.remaining = cs.exercises[cs.exIdx].duration;
-  } else if (cs.circuitRound < cs.totalRounds) {
-    // Circuit done, but more circuit rounds
-    if (cs.circRest > 0) {
-      beepLong();
-      cs.phase = 'circuit-rest'; cs.remaining = cs.circRest;
-    } else {
-      beepGo();
-      cs.circuitRound++; cs.exIdx = 0; cs.exRound = 1;
-      cs.phase = 'work'; cs.remaining = cs.exercises[0].duration;
-    }
-  } else {
-    // All done
-    circuitRunning = false;
-    if (compoundRunning) {
-      finishSegment();
-    } else {
-      finishTimer();
-    }
-  }
-}
 
 // ─── MAIN EVENTS ───
 document.querySelectorAll('.menu-btn').forEach(btn => {
@@ -2695,16 +2402,10 @@ document.getElementById('btn-back').addEventListener('click', goToMenu);
 document.getElementById('btn-compound-back').addEventListener('click', goToMenu);
 document.getElementById('btn-circuit-back').addEventListener('click', goToMenu);
 
-document.getElementById('btn-start').addEventListener('click', () => {
-  eowRemainingSeconds = calculateTotalWorkoutTime();
-  startTimer();
-});
-
-document.getElementById('btn-pause').addEventListener('click', () => { if (!currentTickFunction) return; isPaused = !isPaused; document.getElementById('btn-pause').textContent = isPaused ? 'Resume' : 'Pause'; });
-document.getElementById('btn-prev-round').addEventListener('click', () => changeRound(-1));
-document.getElementById('btn-next-round').addEventListener('click', () => changeRound(1));
-document.getElementById('btn-prev-ex').addEventListener('click', () => changeExercise(-1));
-document.getElementById('btn-next-ex').addEventListener('click', () => changeExercise(1));
+document.getElementById('btn-start').addEventListener('click', startTimer);
+document.getElementById('btn-pause').addEventListener('click', toggleWorkoutPause);
+$prevStep.addEventListener('click', () => jumpWorkoutStep(-1));
+$nextStep.addEventListener('click', () => jumpWorkoutStep(1));
 
 document.getElementById('btn-reset').addEventListener('click', () => {
   const isRunning = workoutIsRunning();
@@ -2730,9 +2431,9 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 
 // Keyboard shortcuts: Space = pause/resume, Escape = back/close dialog
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && $timer.style.display === 'flex') {
-    e.preventDefault(); ensureAudio();
-    if (currentTickFunction) { isPaused = !isPaused; document.getElementById('btn-pause').textContent = isPaused ? 'Resume' : 'Pause'; }
+  if (e.code === 'Space' && currentTickFunction && !e.target.closest('button, input')) {
+    e.preventDefault();
+    toggleWorkoutPause();
   }
 
   if (e.key === 'Escape') {
@@ -2817,147 +2518,16 @@ window.addEventListener('popstate', (e) => {
   handleNavigation(e.state);
 });
 
-// Skip forward/backward by one round within the current segment
-function changeRound(delta) {
-  if (!currentTickFunction) return;
-  ensureAudio();
-
-  if ((timerType === 'amrap' || timerType === 'rest') && delta > 0) {
-    finishSegment();
-    return;
-  }
-
-  if (timerType === 'rounds') {
-    const s = timerState;
-    if (delta > 0 && s.currentRound === s.rounds && s.currentSet === s.sets) {
-      finishSegment();
-      return;
-    }
-    s.currentRound += delta;
-    if (s.currentRound < 1) s.currentRound = 1;
-    if (s.currentRound > s.rounds) s.currentRound = s.rounds;
-    s.phase = 'work';
-    s.remaining = s.work;
-    s.halfwayBeeped = false;
-    beepHigh();
-    updateRoundsDisplay();
-  } 
-
-  else if (timerType === 'emom') {
-    const s = timerState;
-    if (delta > 0 && s.currentRound === s.rounds) {
-      finishSegment();
-      return;
-    }
-    s.currentRound += delta;
-    if (s.currentRound < 1) s.currentRound = 1;
-    if (s.currentRound > s.rounds) s.currentRound = s.rounds;
-    s.remaining = s.interval;
-    s.halfwayBeeped = false;
-    beepHigh();
-    updateEmomDisplay();
-  }
-
-  else if (circuitRunning) {
-    const cs = circuitState;
-    const currentEx = cs.exercises[cs.exIdx];
-
-    if (delta > 0) {
-      if (cs.exRound < currentEx.rounds) {
-        cs.exRound++;
-      } else if (cs.exIdx < cs.exercises.length - 1) {
-        cs.exIdx++;
-        cs.exRound = 1;
-      } else if (cs.circuitRound < cs.totalRounds) {
-        cs.circuitRound++;
-        cs.exIdx = 0;
-        cs.exRound = 1;
-      } else {
-        finishSegment();
-        return;
-      }
-    } else {
-      if (cs.exRound > 1) {
-        cs.exRound--;
-      } else if (cs.exIdx > 0) {
-        cs.exIdx--;
-        cs.exRound = cs.exercises[cs.exIdx].rounds;
-      } else if (cs.circuitRound > 1) {
-        cs.circuitRound--;
-        cs.exIdx = cs.exercises.length - 1;
-        cs.exRound = cs.exercises[cs.exIdx].rounds;
-      }
-    }
-
-    cs.phase = 'work';
-    cs.remaining = cs.exercises[cs.exIdx].duration;
-    beepHigh();
-    updateCircuitDisplay();
-  }
-}
-
-// Skip forward/backward by one exercise (circuit) or segment (compound)
-function changeExercise(delta) {
-  if (!currentTickFunction) return;
-  ensureAudio();
-
-  if (circuitRunning) {
-    const cs = circuitState;
-    let newExIdx = cs.exIdx + delta;
-    
-    if (newExIdx >= 0 && newExIdx < cs.exercises.length) {
-      cs.exIdx = newExIdx;
-      cs.exRound = 1;
-      cs.phase = 'work';
-      cs.remaining = cs.exercises[cs.exIdx].duration;
-      beepHigh();
-      updateCircuitDisplay();
-      return;
-    }
-  }
-
-  if (compoundRunning) {
-    let newIdx = compoundIndex + delta;
-    if (newIdx >= 0 && newIdx < compoundSegments.length) {
-      clearInterval(timerInterval);
-      compoundIndex = newIdx;
-      beepLong();
-      startCompoundSegment(compoundIndex);
-      return;
-    }
-  }
-}
-
-// Show/hide the navigation arrows (◀◀ ◀ ▶ ▶▶) based on the active timer type
-function updateNavVisibility() {
-  const allBtns = document.querySelectorAll('.nav-btn');
-  const exBtns = [document.getElementById('btn-prev-ex'), document.getElementById('btn-next-ex')];
-  const roundBtns = [document.getElementById('btn-prev-round'), document.getElementById('btn-next-round')];
-
-  allBtns.forEach(b => b.style.display = 'none');
-
-  if (!timerType || timerType === 'clock') return;
-
-  if (compoundRunning || circuitRunning || timerType === 'compound' || timerType === 'circuit') {
-    allBtns.forEach(b => b.style.display = 'block');
-  } 
-  else if (timerType === 'rounds' || timerType === 'emom') {
-    roundBtns.forEach(b => b.style.display = 'block');
-  }
-}
-
 // Clean shutdown: release wake lock, clear intervals, reset all running flags
 function stopEverything() {
   releaseWakeLock();
   clearWorkoutInterval();
   clearInterval(countdownInterval);
-  clearTimeout(compoundTransition);
   countdownInterval = null;
-  compoundTransition = null;
   clearWorkoutSounds();
-  $tDisplay.style.fontSize = '';
-  compoundRunning = false;
-  circuitRunning = false;
+  workout = null;
+  workoutStepState = null;
+  renderStepButtons();
   isPaused = false;
   
   silentAudio.pause();
