@@ -4,6 +4,10 @@ All notable changes to the Farm Fitness Timer will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.60] - 2026-12-03
+### Added
+* Show the current work or rest phase beside the timer and jump to adjacent steps from the workout screen.
+
 ## [1.0.59] - 2026-12-03
 ### Fixed
 * Play the halfway cue on the first timer tick at or after the midpoint in Rounds, EMOM, and AMRAP / For Time.
