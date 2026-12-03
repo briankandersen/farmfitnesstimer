@@ -1217,6 +1217,13 @@ function beepHalfway() {
   scheduleWorkoutSound(() => beep(900, 0.12, 0.7), 150);
 }
 
+function beepAtHalfway(state, duration) {
+  if (halfwayBeep && !state.halfwayBeeped && state.remaining > 0 && state.remaining === Math.floor(duration / 2)) {
+    state.halfwayBeeped = true;
+    beepHalfway();
+  }
+}
+
 // ─── DOM REFERENCES ───
 const $menu = document.getElementById('menu'), $setup = document.getElementById('setup'),
   $timer = document.getElementById('timer'), $compoundSetup = document.getElementById('compound-setup'),
@@ -1846,8 +1853,8 @@ function updateRoundsDisplay() {
 // Core tick: handles phase transitions (work → rest → next round → set rest → done)
 function tickRounds() {
   if (isPaused) return; const s = timerState;
-  if (halfwayBeep && s.phase === 'work') { const h = Math.floor(s.work/2); if (s.remaining === h && !s.halfwayBeeped) { beepHalfway(); s.halfwayBeeped = true; } }
   s.remaining--;
+  if (s.phase === 'work') beepAtHalfway(s, s.work);
   if (s.remaining > 0 && s.remaining <= 3) beep321();
   if (s.remaining <= 0) {
     if (s.phase === 'work') {
@@ -1891,8 +1898,8 @@ function updateEmomDisplay() {
 
 function tickEmom() {
   if (isPaused) return; const s = timerState;
-  if (halfwayBeep) { const h = Math.floor(s.interval/2); if (s.remaining === h && !s.halfwayBeeped) { beepHalfway(); s.halfwayBeeped = true; } }
   s.remaining--;
+  beepAtHalfway(s, s.interval);
   if (s.remaining > 0 && s.remaining <= 3) beep321();
   if (s.remaining <= 0) { if (s.currentRound >= s.rounds) { finishSegment(); return; } beepGo(); s.currentRound++; s.remaining = s.interval; s.halfwayBeeped = false; }
   if (!isCatchingUp) updateEmomDisplay();
@@ -1931,9 +1938,9 @@ function updateAmrapDisplay() {
 
 function tickAmrap() {
   if (isPaused) return; const s = timerState;
-  if (halfwayBeep) { const h = Math.floor(s.total/2); if (s.elapsed === h && !s.halfwayBeeped) { beepHalfway(); s.halfwayBeeped = true; } }
   s.remaining--;
   s.elapsed++;
+  beepAtHalfway(s, s.total);
   if (s.remaining > 0 && s.remaining <= 3) beep321();
   if (s.remaining <= 0) { finishSegment(); return; }
   if (!isCatchingUp) updateAmrapDisplay();
