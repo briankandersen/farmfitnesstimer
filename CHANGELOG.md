@@ -4,6 +4,10 @@ All notable changes to the Farm Fitness Timer will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.59] - 2026-12-03
+### Fixed
+* Play the halfway cue on the first timer tick at or after the midpoint in Rounds, EMOM, and AMRAP / For Time.
+
 ## [1.0.58] - 2026-03-19
 ### Added
 * privacy.html
