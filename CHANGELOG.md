@@ -4,6 +4,10 @@ All notable changes to the Farm Fitness Timer will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.66] - 2026-12-04
+### Changed
+* Show the adjacent step name and duration in seconds on the timer navigation buttons.
+
 ## [1.0.65] - 2026-12-03
 ### Changed
 * Advance directly between Compound segments and rounds. Explicit and configured rests still count as workout steps.

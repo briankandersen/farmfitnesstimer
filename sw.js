@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'farm-fitness-timer-';
-const CACHE_NAME = CACHE_PREFIX + 'v1.0.65';
+const CACHE_NAME = CACHE_PREFIX + 'v1.0.66';
 
 const PRECACHE_URLS = [
   './index.html',

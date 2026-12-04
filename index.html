@@ -682,7 +682,7 @@
     </ul>
   </div>
 
-  <footer class="menu-version">v1.0.65</footer>
+  <footer class="menu-version">v1.0.66</footer>
 </div>
 
 <div id="donate-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:400; backdrop-filter:blur(6px);">
@@ -1753,11 +1753,11 @@ const STEP_THEMES = {
 };
 
 // Compose steps without expanding every repetition into a separate object.
-function workoutStep(kind, name, duration, cue, halfway = false) {
+function workoutStep(kind, name, duration, cue, halfway = false, shortName = name) {
   return {
     count: Number(duration > 0),
     duration,
-    at: () => ({ kind, name, duration, cue, halfway, offset: 0, context: [] }),
+    at: () => ({ kind, name, shortName, duration, cue, halfway, offset: 0, context: [] }),
   };
 }
 
@@ -1815,23 +1815,23 @@ function stepsForSegment(segment) {
       return repeatWithRest(rounds, setRest, values.sets, set => values.sets > 1 ? `Set ${set}/${values.sets}` : '');
     }
     case 'emom':
-      return repeatSteps(workoutStep('work', 'EMOM', values.interval, beepGo, true), values.rounds,
+      return repeatSteps(workoutStep('work', 'EMOM', values.interval, beepGo, true, 'Work'), values.rounds,
         round => `Round ${round}/${values.rounds}`);
     case 'amrap':
-      return workoutStep('work', segment._direction === 'up' ? 'For Time' : 'AMRAP', values.duration * 60, beepGo, true);
+      return workoutStep('work', segment._direction === 'up' ? 'For Time' : 'AMRAP', values.duration * 60, beepGo, true, 'Work');
     case 'rest':
       return workoutStep('rest', 'Rest', values.duration, beepHigh);
     case 'circuit': {
       const exercises = (values.exercises || []).map((exercise, index, list) => {
         const name = exercise.name || 'Exercise';
         const work = workoutStep('work', name, readTimerNumber(exercise.duration, 45, 1), beepGo);
-        const rest = workoutStep('rest', `Rest after ${name}`, readTimerNumber(exercise.rest, 15), beepHigh);
+        const rest = workoutStep('rest', `Rest after ${name}`, readTimerNumber(exercise.rest, 15), beepHigh, false, 'Rest');
         const reps = readTimerNumber(exercise.rounds, 1, 1);
         return repeatSteps(joinSteps([work, rest]), reps, rep =>
           `Exercise ${index + 1}/${list.length}${reps > 1 ? ` · Rep ${rep}/${reps}` : ''}`);
       });
       const rounds = readTimerNumber(values.totalRounds, 1, 1);
-      const rest = workoutStep('break', 'Circuit rest', readTimerNumber(values.circuitRest, 0), beepLong);
+      const rest = workoutStep('break', 'Circuit rest', readTimerNumber(values.circuitRest, 0), beepLong, false, 'Rest');
       return exercises.length ? repeatWithRest(joinSteps(exercises), rest, rounds, round => `Circuit ${round}/${rounds}`) : joinSteps([]);
     }
     default:
@@ -1885,9 +1885,11 @@ function renderStepButtons() {
     const available = workout && index >= 0 && index < workout.count;
     button.classList.toggle('hidden', !available);
     if (available) {
-      const name = `${label}: ${stepName(workout.at(index))}`;
-      button.firstElementChild.textContent = name;
-      button.title = name;
+      const step = workout.at(index);
+      const text = `${step.shortName} (${step.duration}s)`;
+      button.firstElementChild.textContent = text;
+      button.title = `${label}: ${text}`;
+      button.setAttribute('aria-label', button.title);
     }
   }
 }
